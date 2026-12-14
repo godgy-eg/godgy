@@ -1,0 +1,662 @@
+/* ألوان اللوحة = توكنات التطبيق بالحرف (app/lib/theme.dart، Tokens.dark).
+   اللوحة غامقة افتراضيًا زي التطبيق، والوضع النهاري موجود لو حبيت تقلبه
+   من زرار «الوضع النهاري» تحت. */
+:root{
+  color-scheme:dark;
+  --bg:#151412; --surface:#1F1D1A; --surface2:#282522; --surface3:#34302C;
+  --text:#EEEBE6; --muted:#ABA59D;
+  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.15);
+  --border:rgba(255,240,225,.11);
+  --success:#5BD58A; --success-soft:rgba(91,213,138,.14);
+  --danger:#F27A7A; --danger-soft:rgba(242,122,122,.15);
+  --warn:#F59E0B; --warn-soft:rgba(245,158,11,.14);
+  --r:18px;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#F7F6F3; --surface:#fff; --surface2:#F2F2F0; --surface3:#E7E5E4;
+  --text:#1F2328; --muted:#5B6068;
+  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.12);
+  --border:rgba(31,35,40,.10);
+  --success:#15803D; --success-soft:rgba(21,128,61,.12);
+  --danger:#DC2626; --danger-soft:rgba(220,38,38,.12);
+  --warn:#B45309; --warn-soft:rgba(180,83,9,.12);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Cairo","Segoe UI",system-ui,sans-serif;line-height:1.75;font-weight:500;-webkit-font-smoothing:antialiased}
+.hidden{display:none!important}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;max-width:420px;width:100%}
+h1{font-size:19px;margin:0 0 8px;line-height:1.55;font-weight:800}
+h2{font-size:16.5px;margin:0 0 12px;line-height:1.6;font-weight:800}
+.muted{color:var(--muted);font-size:12.5px;line-height:1.8}
+label{display:block;font-size:12px;margin:12px 0 6px;color:var(--muted)}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface2);font-family:inherit;font-size:14px;color:var(--text)}
+button{font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;border-radius:13px;border:1px solid var(--border);background:var(--surface2);padding:9px 14px;color:var(--text)}
+button.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:#fff;width:100%;margin-top:14px;padding:12px}
+button.ok{background:var(--accent-soft);border-color:rgba(234,88,12,.45);color:var(--accent)}
+button.no{color:var(--danger);border-color:var(--danger-soft)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.ghost{width:100%;margin-top:9px;background:transparent;border-color:transparent;color:var(--muted);font-weight:700}
+button.secondary{width:100%;margin-top:10px;padding:12px;background:transparent;border:1.5px solid var(--accent);color:var(--accent);font-weight:900;border-radius:13px}
+button.secondary:hover{background:var(--accent-soft)}
+/* الزرار الأساسي جوه كارت (صف أزرار): يفضل في مكانه بعرض محتواه، حتى على
+   الموبايل، عشان مايتحولش لشريط بعرض الصفحة وسط أزرار تانية. */
+.item .row > button.primary{width:auto;flex:0 0 auto;margin-top:0;padding:9px 16px}
+/* أزرار الترتيب ▲ ▼: مقاس ثابت عشان الشكل يبقى زرار مش حرف */
+button.arrow{min-width:44px;padding:9px 10px;font-size:15px;font-weight:900;line-height:1;white-space:nowrap}
+p.hint{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
+.err{color:var(--danger);font-size:12px;min-height:16px;margin:8px 0 0}
+.app{display:grid;grid-template-columns:1fr;min-height:100vh;align-content:start}
+/* الصفحة كلها عمود واحد: هيدر، شريط الأقسام، أدوات، محتوى.
+   العمود ٢٢٠ بكسل ده كان فاضل من شكل قديم بسايدبار، وكان بيعمل فراغ
+   على الشمال ويرمي صف الأدوات في نص الصفحة فوق الكارت. */
+.side{background:var(--surface);border-left:1px solid var(--border);padding:14px;display:flex;flex-direction:column;gap:6px}
+.brand{font-weight:900;font-size:18px;color:var(--accent);margin:6px 0 14px}
+.nav{text-align:right;background:transparent;border:none;padding:10px 12px;line-height:1.6}
+.nav:hover{background:var(--surface2)}
+.nav.active{background:var(--accent-soft);color:var(--accent)}
+.view{padding:22px;max-width:1100px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.list{display:grid;gap:10px;margin-top:14px}
+.item{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px}
+.item .t{font-weight:900;font-size:14px;line-height:1.6}
+.item .s{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.85;white-space:pre-line}
+.pill{font-size:11.5px;font-weight:900;padding:4px 9px;border-radius:999px;background:var(--surface2);color:var(--muted)}
+.pill.ok{background:var(--success-soft);color:var(--success)}
+.pill.no{background:var(--danger-soft);color:var(--danger)}
+.pill.wait{background:var(--accent-soft);color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:14px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px}
+.stat .n{font-size:22px;font-weight:900;color:var(--accent)}
+.stat .l{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.6}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
+th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border);line-height:1.7}
+th{color:var(--muted);font-size:11.5px;font-weight:700}
+@media(max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr;align-content:start}.side{flex-direction:row;overflow-x:auto;border-left:none;border-bottom:1px solid var(--border);padding:8px;gap:4px;position:sticky;top:0;z-index:5;background:var(--surface)}.brand{display:none}.nav{white-space:nowrap;padding:8px 12px;border-radius:999px}.view{padding:14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.demo{background:rgba(234,88,12,.14);border-bottom:1px solid rgba(234,88,12,.32);color:#FDBA74;font-weight:800;font-size:12.5px;padding:9px 14px;text-align:center}
+:root[data-theme="light"] .demo{background:#FFF4E8;border-bottom-color:rgba(234,88,12,.35);color:#8A4B12}
+
+/* رسم بياني بسيط */
+.chart{display:flex;gap:8px;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 12px 10px;margin-top:10px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.bar{width:100%;max-width:44px;background:var(--accent);border-radius:7px 7px 3px 3px}
+.bar.empty{background:var(--surface2);border:1px solid var(--border)}
+.bar-val{font-size:10.5px;font-weight:900;color:var(--muted)}
+.bar-lbl{font-size:10.5px;font-weight:800;color:var(--muted)}
+table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);font-family:inherit}
+
+/* ===== الوضع الليلي =====
+   بقى الوضع الافتراضي: التوكنز الغامقة فوق في :root. */
+.bar.empty{background:var(--surface2)}
+
+/* على الموبايل: الجداول بتسحب أفقيًا بدل ما تتقطع */
+@media(max-width:760px){
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  th,td{white-space:nowrap}
+  .view{padding:14px 12px}
+}
+/* المستخدمين: كروت على الموبايل بدل جدول بيتقطع */
+.users-cards{display:none}
+@media(max-width:760px){
+  .users-table{display:none}
+  .users-cards{display:grid}
+}
+
+
+
+/* ---------- القائمة: صف واحد بيتزحلق أفقيًا (نفس الشكل القديم) ---------- */
+.tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  border: 0;
+  scrollbar-width: none;
+  /* الكبسولة اللي بتتقص عند حرف الشاشة شكلها مكسور. الالتصاق بيوقّف
+     التمرير على كبسولة كاملة، فمافيش نص مقطوع في أي عرض. */
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 8px;
+}
+/* على الشاشات الواسعة في مساحة، فالصف بيلف بدل ما يخبّي أقسام برة الشاشة */
+@media (min-width: 761px) {
+  .tabs { flex-wrap: wrap; overflow-x: visible; }
+}
+.tabs::-webkit-scrollbar { display: none; }
+.nav {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.4;
+}
+.nav:hover { background: var(--surface2); }
+/* التاب المفتوح: تعبئة الأكسنت في الحالتين. السيلكتورز دي بتغلب
+   #tabs .nav و .navgrid .nav، عشان التاب مايطلعش نص غامق على خلفية غامقة. */
+.nav.active,
+.navgrid .nav.active,
+#tabs .nav.active,
+#ownerTabs .nav.active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #1A1206 !important;
+}
+:root[data-theme="light"] .nav:not(.active) { background: var(--surface); }
+:root[data-theme="light"] .nav.active,
+:root[data-theme="light"] .navgrid .nav.active,
+:root[data-theme="light"] #tabs .nav.active,
+:root[data-theme="light"] #ownerTabs .nav.active { color: #fff; }
+.nav:focus { outline: none; }
+.nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* الوضع الليلي والخروج: لينكات صغيرة تحت الصف */
+.toolrow {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.toolrow .mini {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  width: auto;
+}
+.toolrow .mini:hover { color: var(--accent); }
+
+/* المحتوى بعد القائمة على طول، ومتوسّط في الشاشة بدل ما يلزق في اليمين */
+.view {
+  padding: 4px 0 18px;
+  border: 0;
+  margin-inline: auto;
+}
+
+
+/* الزرار الأساسي جوه صف أزرار ميبقاش شريط أحمر بعرض الصفحة */
+.row button.primary,
+.between button.primary,
+.toolrow button.primary {
+  width: auto;
+  margin-top: 0;
+  padding: 9px 16px;
+}
+
+/* الهيدر: الاسم على اليمين وحالة الحساب على الشمال، زي القديم */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 2px 6px;
+}
+.brand {
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: .5px;
+  color: var(--accent);
+}
+.who {
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid rgba(234, 88, 12, .35);
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+/* على الموبايل الاسم يفضل ظاهر (القديم كان بيخفيه) */
+@media (max-width: 760px) {
+  .brand { display: block; }
+}
+
+/* ===== إصلاح صف الأزرار على الموبايل (2026-12-12) =====
+   المشكلة: صف الأزرار كان بياخد ارتفاع الشاشة على الموبايل، فكل زرار كان
+   بيتمدد كبسولة طويلة. الحل: ارتفاع ثابت للزرار (44px) وصف مش بيتمدد،
+   والمحتوى هو اللي بياخد باقي الشاشة. */
+.tabs { align-items: center; }
+.nav {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0 14px;
+}
+
+@media (max-width: 760px) {
+  /* صف الأزرار صف ثابت، مش صف بياخد المساحة الفاضلة */
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto auto 1fr;
+    align-content: start;
+  }
+  .tabs {
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    align-items: center;
+    padding: 6px 0;
+  }
+  .nav { height: 44px; }
+  /* زر أساسي جوه صف: ياخد سطر كامل على الموبايل */
+  .row.between { align-items: center; }
+  .row.between > button.primary,
+  .row > button.primary {
+    width: 100%;
+    flex: 1 1 100%;
+    margin-top: 6px;
+  }
+}
+
+/* أزرار الهيدر (الوضع الليلي + خروج): كانت نص صغير ملزوق. بقت أزرار واضحة
+   بارتفاع ٤٤ بكسل ومسافة بينها، وعلى الموبايل بتتقسم بالتساوي على العرض. */
+.toolrow{display:flex;gap:10px;align-items:center;justify-content:flex-start;margin:8px 0 12px}
+.toolrow .mini{
+  min-height:44px;padding:0 18px;border-radius:14px;
+  border:1px solid var(--border);background:var(--surface);color:var(--text);
+  font-size:13.5px;font-weight:800;line-height:1;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.toolrow .mini:hover{background:var(--surface2)}
+.toolrow #signout{color:var(--danger);border-color:var(--danger-soft)}
+@media (max-width: 480px){
+  .toolrow{gap:8px;margin:4px 0 12px}
+  .toolrow .mini{flex:1 1 0;min-width:0;padding:0 10px;font-size:13px}
+}
+
+/* جدول النسب في منطقة صاحب الجيم: بعرض الشاشة على الموبايل، من غير سكرول أفقي */
+table.rates{table-layout:fixed;width:100%}
+table.rates th,table.rates td{word-break:break-word;font-size:11.5px;padding:8px 4px}
+
+/* الشريط الأفقي (تابس) جوّه جريد كان بيفرض عرض أدنى أكبر من شاشة الموبايل،
+   فالصفحة كلها كانت تتقص. min-width:0 بيخلي الشريط هو اللي يتزحلق، مش الصفحة. */
+.app{grid-template-columns:minmax(0,1fr)}
+.app > *{min-width:0}
+.tabs{min-width:0;max-width:100%}
+.view{min-width:0}
+
+/* المحتوى يتزحلق جوه نفسه بدل ما يوسّع الصفحة كلها على الموبايل */
+.view{width:100%;box-sizing:border-box;overflow-x:auto}
+
+/* جدول النسب على الموبايل: كل بند كارت لوحده، مش صف بيتقص */
+@media (max-width: 600px) {
+  table.rates, table.rates tbody, table.rates tr, table.rates td { display: block; width: auto; }
+  table.rates thead { display: none; }
+  table.rates tr {
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 10px 12px; margin-bottom: 8px; background: var(--surface);
+  }
+  table.rates td { border: 0; padding: 2px 0; font-size: 12px; }
+  table.rates td:first-child { font-weight: 800; font-size: 13px; }
+  table.rates td:nth-child(2)::before { content: 'النسبة: '; font-weight: 700; color: var(--muted); }
+  table.rates td:nth-child(3)::before { content: 'المحفظة: '; font-weight: 700; color: var(--muted); }
+}
+
+/* الكروت جوه الأقسام تاخد عرض القسم، مش ٤٢٠ بكسل بتاعة كارت الدخول */
+#view .card{max-width:none}
+
+/* ===== صف الأدوات (الوضع الليلي + خروج) والشريط على الشاشات المتوسطة (2026-12-13) =====
+   المشكلة اللي اتشافت على 720: الزرارين مقاسهم مختلف عن الكبسولات اللي فوقهم،
+   واحد لازق في حرف الشاشة والتاني بعيد، والشريط بيلف ورا القسم النشط فيقص
+   كبسولات من الطرفين.
+   الحل: هامش واحد للصفحة كلها، الزرارين بنفس العرض والارتفاع وبنفس خط الكبسولات،
+   واحد على كل طرف بمسافة متساوية، والشريط بيلف على سطرين من 560 بكسل وطالع
+   بدل ما يتقص. تحت 560 بيفضل شريط بيتزحلق مع snap. */
+.app { padding-inline: 14px; }
+
+.toolrow {
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.toolrow .mini {
+  flex: 0 0 auto;
+  width: 148px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .toolrow .mini { flex: 1 1 0; width: auto; min-width: 0; padding: 0 8px; font-size: 12.5px; }
+}
+
+/* الشريط بيلف على كل عرض وكل تكبير، مش على عرض واحد بس — عشان الكبسولة
+   الأخيرة (🔑 كلمة السر) ما تتقصش على أي شاشة. */
+.tabs {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  flex-wrap: wrap;
+  overflow-x: visible;
+  padding: 6px 0 10px;
+}
+@media (max-width: 559px) {
+  .tabs { height: auto; min-height: 0; max-height: none; flex-wrap: wrap; overflow-x: visible; }
+}
+
+/* ===== إحساس الضغط: كل زرار وكل لينك في اللوحة (2026-12-13) =====
+   الحركة 2 بكسل مع تصغير بسيط وظل داخلي، عشان اللمسة تتحس. كل الحركة على
+   transform وفلتر وظل داخلي: مفيش أي تغيير في المقاس ولا في التخطيط، فمفيش
+   قفزة في الصفحة وقت الضغط. الزرارين بتوع الهيدر بقوا تحت نفس القاعدة زي
+   أي زرار تاني، بدل ما يكونوا الاستثناء الوحيد. */
+button, .nav, a {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease, filter 90ms ease, box-shadow 90ms ease,
+              background-color 90ms ease, border-color 90ms ease;
+}
+button:not(:disabled):active, .nav:active, .view a:active, .item a:active {
+  transform: translateY(2px) scale(.97);
+  filter: brightness(.9);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .22);
+}
+button:not(:disabled):active.primary { filter: brightness(.86); }
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active, .nav:active, .view a:active, .item a:active { transform: none; }
+}
+
+/* ===== صف الفلاتر وخانة البحث: شكل واحد في كل الشاشات (2026-12-13) ===== */
+.filters { margin: 10px 0; }
+.filters .flabel { font-size: 12px; font-weight: 800; color: var(--muted); margin: 0 0 6px; text-align: right; }
+.filters .fchips { justify-content: flex-start; text-align: right; gap: 8px; }
+.lookup { justify-content: flex-start; gap: 8px; margin: 6px 0 10px; }
+.lookup input { flex: 0 1 260px; min-width: 160px; }
+
+/* ===== تركيز الخانات والقوايم: إطار البراند بدل الإطار الأسود (2026-12-13) ===== */
+input:focus,
+select:focus,
+textarea:focus,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* منع اهتزاز عرض الصفحة لما شريط التمرير يظهر ويختفي بين حالتين */
+html { scrollbar-gutter: stable; }
+
+/* ===== الشريط على الموبايل: بيلف على كذا سطر، فمش لازق =====
+   الشريط بقى 29 زر، وعلى عرض ضيق بيلف على كذا سطر. لما كان لازق فوق كان
+   بياخد أغلب الشاشة ويغطي أول كارت في كل صفحة. بقى بيسكرول مع الصفحة،
+   والشاشة الجديدة بتبدأ من فوق (go بترجّع التمرير لأوله) فالشريط بيرجع يبان.
+   وعلى العرض الأضيق الأزرار بقت أصغر شوية عشان الشريط مايبقاش شاشة كاملة. */
+@media (max-width: 760px) {
+  .side { position: static; }
+}
+@media (max-width: 430px) {
+  .side { padding: 6px; gap: 6px; }
+  .side .nav { padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+}
+
+/* ===== قائمة الإدارة: شبكة منتظمة بدل صف كبسولات بأطوال مختلفة (2026-12-13) =====
+   القائمة بقت مجموعات، كل مجموعة عنوان صغير وشبكة أزرار متساوية: نفس العرض
+   ونفس الارتفاع في كل صف، فالشكل يبقى صفحة إدارة مش زحمة أزرار. الأزرار
+   اللي لسه ملهاش شاشة بتفضل مخفية (data-dead) والمجموعة اللي كلها مخفية
+   بتختفي هي كمان، فمافيش عنوان فاضي. */
+#tabs {
+  display: block;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 2px 0 10px;
+}
+.navgroup { margin: 0 0 12px; }
+.navgroup[hidden] { display: none; }
+.navgroup-h {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text);
+  opacity: .82;
+  margin: 0 2px 6px;
+  letter-spacing: 0;
+}
+.navgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 8px;
+  grid-auto-rows: 1fr;
+}
+.navgrid .nav {
+  width: 100%;
+  height: auto;
+  min-height: 46px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 14px;
+}
+@media (max-width: 420px) {
+  .navgrid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+  .navgrid .nav { font-size: 12px; min-height: 44px; padding: 6px 8px; }
+}
+
+/* ===== الشريط على الموبايل: صف واحد بيتحرك أفقي يمين وشمال (2026-12-13) =====
+   الشريط كان شبكة ٦ مجموعات بعناوين، طولها ٨٣٦ بكسل على ٣٦٠ — أطول من شاشة
+   الموبايل، فأول الشاشة كان بيبدأ تحت الشريط. بقى صف واحد من الكبسولات
+   بيتسحب أفقي، والمجموعات وعناوينها بتختفي على الموبايل بس؛ على الديسكتوب
+   الشبكة زي ما هي. */
+@media (max-width: 760px) {
+  #tabs, #ownerTabs {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    padding: 4px 2px 10px;
+  }
+  #tabs::-webkit-scrollbar, #ownerTabs::-webkit-scrollbar { display: none; }
+  #tabs .navgroup { display: contents; }
+  #tabs .navgroup[hidden] { display: none; }
+  #tabs .navgroup-h { display: none; }
+  #tabs .navgrid { display: contents; }
+  #tabs .nav, #ownerTabs .nav {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 38px;
+    height: auto;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+    scroll-snap-align: center;
+  }
+}
+
+
+/* إعادة نشر: نفس الملفات، تشغيل جديد على Pages بعد فشل النشر السابق */
+
+/* خط فاصل بين قائمة الأقسام والشاشة اللي تحتها: القائمة بقت شبكة كبيرة،
+   فلازم يبان إن اللي بعدها محتوى شاشة مش آخر القائمة. */
+#view {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 14px;
+}
+
+/* الشاشة القصيرة (تذاكر الدعم، المخالفات) مابتفضلش قابلة للتمرير لآخرها،
+   فالتمرير بيقف في نص الطريق وأول الشاشة مابيوصلش لفوق. الارتفاع الأدنى ده
+   بيخلي كل شاشة تقدر توصل لأولها زي الطويلة. */
+@media (max-width: 760px) {
+  #view { min-height: calc(100vh - 16px); }
+}
+
+/* نشر تاني بعد فشل خطوة النشر عند جيتهب */
+
+/* ===== أيقونات الخط بدل الإيموجي (2026-12-14) =====
+   الإيموجي كانت بتطلع ملوّنة وبشكل مختلف على كل جهاز. الأيقونات دي SVG خط
+   واحد بلون النص (currentColor)، فبتاخد لون الكبسولة النشطة أو العادية. */
+.ic {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+  vertical-align: -3px;
+}
+.navgrid .nav .ic { width: 15px; height: 15px; }
+.toolrow .mini .ic { width: 15px; height: 15px; margin-inline-end: 6px; }
+
+/* ===== الهيدر وشريط الأقسام لازقين فوق (2026-12-14) =====
+   أمرو طلب إن شريط GODGY وشريط الأقسام مايتحركوش مع الصفحة: هما ثابتين فوق،
+   اللي بيتحرك أفقي هو الشريط نفسه، واللي بيتحرك رأسي هو المحتوى اللي تحتهم.
+   ده بقى ممكن دلوقتي لأن الشريط على الموبايل صف واحد (~52 بكسل). قبل كده كان
+   شبكة ٦ مجموعات بارتفاع 836 بكسل، وعشان كده اتشال منه اللزق: كان بيغطي أول
+   كارت في كل شاشة. على الديسكتوب لسه شبكة كذا سطر، فمش لازق. */
+@media (max-width: 760px) {
+  /* اللزق محتاج مساحة يتحرك فيها. جوه الـgrid الصف بياخد ارتفاع محتواه بس،
+     فالعنصر اللازق بيقعد في مكانه ومابيتحركش خالص — وده اللي كان بيخلي
+     الشريط يطلع برة الشاشة مع إن اللزق مكتوب. على الموبايل الصفحة عمود
+     عادي (block) فالعنصر اللازق بياخد مساحة الصفحة كلها. */
+  .app { display: block; }
+  /* اللزق على الغلاف (الهيدر + الشريط مع بعض) مش على الشريط لوحده: الغلاف هو
+     اللي بيرسم الخلفية المصمتة، والشريط جواه هو اللي بيتقنّع بالتلاشي. لو
+     القناع على نفس العنصر اللي بيرسم الخلفية، الخلفية نفسها بتخف في الحرف
+     والمحتوى اللي بيتزحلق تحتها بيبان من ورا الشريط. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+  /* الهيدر والاسم بارتفاع أقل شوية عشان المساحة اللازقة فوق ماتاكلش
+     ربع الشاشة على الموبايل. */
+  /* مساحة تنفس فوق الشارة والاسم، ومسافات متساوية بين صف الاسم وصف
+     الأقسام وصف الأزرار — كان فيه فراغ كبير بين الكبسولات وزرارين خروج. */
+  .top { padding: 16px 14px 6px; }
+  .brand { margin: 0; }
+  .tabstrip {
+    position: static;
+    background: transparent;
+    border-bottom: 0;
+    margin-inline: 0;
+    padding: 0;
+  }
+  .tabstrip[hidden] { display: none; }
+  #tabs, #ownerTabs {
+    padding: 2px 14px 2px;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 14px;
+  }
+  /* إشارة إن فيه أقسام برة الشاشة: تلاشي على الحرف اللي لسه فيه محتوى،
+     وبيتشال لما توصل لآخر الشريط. من غيرها الكبسولة المقطوعة تبان مكسورة. */
+  #tabs.fade-l, #ownerTabs.fade-l {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 44px);
+    mask-image: linear-gradient(to right, transparent 0, #000 44px);
+  }
+  #tabs.fade-r, #ownerTabs.fade-r {
+    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 44px);
+    mask-image: linear-gradient(to left, transparent 0, #000 44px);
+  }
+  #tabs.fade-l.fade-r, #ownerTabs.fade-l.fade-r {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%);
+  }
+  /* الشريط مايقفش في نص كلمة: بيتثبت على حرف كبسولة */
+  #tabs .nav, #ownerTabs .nav { scroll-snap-align: start; gap: 6px; }
+}
+
+/* ===== شاشة الجيمات (2026-12-14): زرار إضافة صغير في الهيدر،
+   وخروج في آخر الشاشة مش في صف الأدوات. ===== */
+.gymhead { align-items: baseline; }
+button.small {
+  width: auto;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+}
+button.small:hover { background: var(--accent-soft); }
+.footrow {
+  display: flex;
+  justify-content: flex-end;
+  margin: 18px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.footrow .mini { color: var(--danger); }
+
+/* ===== تنبيهات جوه الكروت (إيصال ناقص، صورة مش بتفتح) =====
+   كانت ألوانها فاتحة مكتوبة في الـJS، فكانت بتنوّر اللوحة الغامقة.
+   بقت كلاسات بتاخد ألوانها من التوكنز. */
+.callout{padding:10px 12px;border-radius:10px;font-weight:700;font-size:14px;line-height:1.7}
+.callout.warn{background:var(--warn-soft);color:var(--warn);border:1px solid rgba(245,158,11,.35)}
+.callout.danger{background:var(--danger-soft);color:var(--danger);border:1px solid var(--danger-soft)}
+.receipt-open{color:var(--accent);font-weight:700;font-size:13px;margin-top:6px}
+.btn-del-receipt{margin-top:8px;background:none;color:var(--danger);border:1px solid var(--danger-soft);font-size:13px}
+
+/* ===== شاشة المحافظات (2026-12-14): كل كارت بنفس الشكل =====
+   الأزرار في خانة بتلف لو احتاجت، والسهمين ▲▼ في خانة تانية ثابتة على نفس
+   السطر وعلى نفس الحرف في كل كارت — مقفولة أو مفتوحة. */
+.govbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+.govacts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.govacts > button,
+.govacts > button.primary { width: auto; margin-top: 0; flex: 0 0 auto; }
+.govarrows { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
+
+/* ===== فلتر الحالة في الحجوزات (2026-12-14): أربع كبسولات في سطر واحد =====
+   الكل/نشط/مؤكد/ملغي كانت بتلف لسطرين و«ملغي» ينزل لوحده. الصف مابيلفّش،
+   والكبسولات بتاخد مساحتها على قد كلامها؛ لو العرض ضاق جدًا بيسحب أفقيًا
+   بدل ما ينزل سطر تاني. */
+.fchips.one-line {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 6px;
+}
+.fchips.one-line::-webkit-scrollbar { display: none; }
+.fchips.one-line > button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}

@@ -1,0 +1,74 @@
+name: Dashboard to Pages
+
+# بينشر لوحة الإدارة من dashboard/ على GitHub Pages.
+# بيشتغل لوحده مع كل تعديل في dashboard/، أو يدوي من تبويب Actions.
+on:
+  push:
+    paths:
+      - 'dashboard/**'
+      - '.github/workflows/dashboard-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: تجهيز مكتبة الصور
+        run: pip install --quiet pillow
+
+      # build.py بيلم كل حاجة في ملف واحد: dist/index.html
+      # وبعده بنولّد أيقونات التطبيق من أصول الأندرويد نفسها (مفيش صور مرفوعة هنا)
+      - name: بناء اللوحة والأيقونات
+        run: |
+          cd dashboard
+          python3 build.py
+          python3 tools/make_icons.py
+          cp -f manifest.webmanifest sw.js dist/
+          # صفحات الخصوصية والشروط وحذف الحساب بتتنشر مع اللوحة على نفس الرابط
+          cp -f privacy.html terms.html delete-account.html gym.html confirmed.html dist/
+          ls -l dist
+
+      # الموقع بيتبني في مجلد site/dashboard عشان الرابط يفضل /godgy/dashboard/
+      - name: تجهيز مجلد النشر
+        run: |
+          mkdir -p site/dashboard
+          cp -f dashboard/dist/* site/dashboard/
+          # مكتبة السيرفر والخطوط مش بتتلم في build.py، لازم تتنقل مع الملف
+          # مكتبة السيرفر اسمها في الريبو supabase.js، والصفحة بتطلب supabase-js.min.js
+          if [ -f dashboard/supabase-js.min.js ]; then
+            cp -f dashboard/supabase-js.min.js site/dashboard/
+          else
+            cp -f dashboard/supabase.js site/dashboard/supabase-js.min.js
+          fi
+          if [ -d dashboard/fonts ]; then cp -r dashboard/fonts site/dashboard/; fi
+          ls -l site/dashboard
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

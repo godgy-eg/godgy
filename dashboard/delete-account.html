@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GODGY — حذف الحساب</title>
+<style>
+  :root { --ink:#1F2328; --muted:#6B7280; --bg:#F7F6F3; --card:#fff; --line:#E7E4DE; --orange:#EA580C; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif; line-height:1.8; }
+  main { max-width:720px; margin:0 auto; padding:24px 18px 60px; }
+  h1 { color:var(--orange); font-size:26px; margin:8px 0 4px; }
+  h2 { font-size:19px; margin:26px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-top:14px; }
+  p, li { font-size:16px; }
+  .muted { color:var(--muted); font-size:14px; }
+  label { display:block; margin-top:12px; font-weight:700; font-size:15px; }
+  input, textarea { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; margin-top:6px; }
+  button { margin-top:16px; width:100%; padding:14px; border:0; border-radius:12px; background:var(--orange); color:#fff; font:inherit; font-weight:800; cursor:pointer; }
+  a { color:var(--orange); }
+  ul { padding-inline-start:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GODGY — حذف الحساب والبيانات</h1>
+  <p class="muted">آخر تحديث: ديسمبر 2026</p>
+
+  <div class="card">
+    <p><strong>التطبيق:</strong> GODGY — تطبيق حجز الجيمات.</p>
+    <p><strong>المطوّر:</strong> Amr Elmrsafawy — <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
+    <p class="muted">الصفحة دي لطلب حذف حسابك وبياناتك من GODGY، من غير ما تحتاج التطبيق على الموبايل.</p>
+  </div>
+
+  <h2>إيه اللي بيتحذف</h2>
+  <div class="card">
+    <ul>
+      <li>حسابك نفسه: الاسم، الإيميل، رقم التليفون، الصورة، والدور (متدرب / صاحب جيم).</li>
+      <li>تذاكر الدعم والبلاغات اللي انت بعتها.</li>
+      <li>الأجهزة المسجلة للإشعارات، والأكواد المرتبطة بحسابك.</li>
+      <li>لو انت صاحب جيم: بيانات الجيم وخدماته ومواعيده تتشال مع حسابك. وأي رصيد متبقي في باقة الجيم بيضيع، والتطبيق بينبهك بكده قبل ما تأكد الحذف.</li>
+    </ul>
+  </div>
+
+  <h2>إيه اللي بيفضل</h2>
+  <div class="card">
+    <ul>
+      <li>سجلات الحجز والاشتراك والعمولة اللي القانون المصري بيلزمنا نحتفظ بيها للمحاسبة بنحتفظ بيها للمدة اللي القانون بيطلبها وبس.</li>
+      <li>أي بيانات إحنا ملزمين نحتفظ بيها قانونًا.</li>
+    </ul>
+    <p class="muted">بنستلم الطلب وبننفذه يدويًا، وبنرد على نفس الإيميل اللي طلبت منه.</p>
+  </div>
+
+  <h2>اطلب الحذف</h2>
+  <div class="card">
+    <p>اكتب الإيميل اللي سجلت بيه في GODGY وسبب الطلب (اختياري)، واضغط الزرار — هيفتح برنامج البريد عندك والرسالة جاهزة، ابعتها وخلاص.</p>
+    <form id="f">
+      <label for="email">الإيميل المسجل في GODGY</label>
+      <input id="email" type="email" required placeholder="name@example.com" />
+      <label for="reason">سبب الطلب (اختياري)</label>
+      <textarea id="reason" rows="3" placeholder="مثال: مش محتاج الحساب"></textarea>
+      <button type="submit">اطلب حذف الحساب</button>
+    </form>
+    <p class="muted" id="hint">لو الزرار مفتحش برنامج البريد، ابعت الرسالة بنفسك على <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a> واكتب فيها الإيميل المسجل.</p>
+  </div>
+
+  <h2>بدائل أسرع</h2>
+  <div class="card">
+    <p>لو التطبيق لسه معاك: من داخل GODGY، افتح «حسابي» ثم «طلب حذف الحساب». الطلب بيوصل لنفس المكان.</p>
+    <p class="muted">لو عندك سؤال عن بياناتك قبل الحذف، ابعت على نفس الإيميل وفريق الدعم هيرد عليك.</p>
+  </div>
+</main>
+<script>
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = document.getElementById('email').value.trim();
+    var reason = document.getElementById('reason').value.trim();
+    var subject = 'طلب حذف حساب GODGY - ' + email;
+    var body = 'أطلب حذف حسابي وبياناتي من تطبيق GODGY.\n\nالإيميل المسجل: ' + email + (reason ? '\nالسبب: ' + reason : '') + '\n';
+    window.location.href = 'mailto:godgyeg@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    document.getElementById('hint').textContent = 'لو برنامج البريد مفتحش، ابعت الرسالة بنفسك على godgyeg@gmail.com واكتب فيها الإيميل: ' + email;
+  });
+</script>
+</body>
+</html>
