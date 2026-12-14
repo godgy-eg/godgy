@@ -1,0 +1,84 @@
+name: build-ios
+
+# ليه الملف ده لوحده ولما بيتشغل بإيد؟
+# ساعات ماك على GitHub بتتحسب بعشرة أضعاف ساعات لينكس، والمستودع خاص.
+# عشان كده البناء مش بيمشي مع كل دفعة: حد بيشغله بنفسه من Actions.
+# اللي بيطلع منه نسخة سيميوليتور من غير توقيع — إثبات إن المشروع بيبني،
+# مش نسخة تتركب على تليفون.
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      # الكود نفسه في مستودع خاص: godgy-eg/godgy-source.
+      # الديبْلوي كي للقراءة بس، ومحصور في المستودع ده.
+      - uses: actions/checkout@v4
+        with:
+          repository: godgy-eg/godgy-source
+          ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install packages
+        run: flutter pub get
+
+      # Swift Package Manager مابيعرفش يحل النسختين: firebase-ios-sdk 13.2.0
+      # عايز app-check 12، وgoogle_sign_in_ios 5.9.0 عايز GoogleSignIn 8 اللي
+      # عايز app-check 11. CocoaPods بتحل نفس الحزمة عادي، فبنبني بيها.
+      - name: Use CocoaPods instead of Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Pod install
+        working-directory: app/ios
+        run: pod install --repo-update
+
+      # نسخة السيميوليتور مش محتاجة شهادة ولا حساب مطور.
+      - name: Firebase identifiers must not be empty
+        working-directory: app
+        run: |
+          set -euo pipefail
+          # الإشعارات بقت معرّفات عمومية متكومّتة في lib/firebase_config.dart.
+          # قيمة فاضية معناها إصدار بيطلع وإشعاراته مقفولة في صمت، فالـbuild
+          # بيفشل هنا بدل ما يفشل عند المستخدم.
+          if grep -Eq "(apiKey|appId|messagingSenderId|projectId)[[:space:]]*=[[:space:]]*''" lib/firebase_config.dart; then
+            echo "::error::lib/firebase_config.dart has an empty Firebase value. Refusing to build an app with push switched off."
+            exit 1
+          fi
+          for k in apiKey appId messagingSenderId projectId; do
+            grep -Eq "$k[[:space:]]*=[[:space:]]*'[^']+'" lib/firebase_config.dart || {
+              echo "::error::FirebaseConfig.$k is missing. Refusing to build."; exit 1; }
+          done
+          echo "firebase identifiers present"
+
+      - name: Build for the simulator (unsigned)
+        run: |
+          flutter build ios --simulator --debug \
+            --build-name=1.0.0 \
+            --build-number=1000 \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            --dart-define=GODGY_SUPABASE_URL=${{ secrets.GODGY_SUPABASE_URL }} \
+            --dart-define=GODGY_SUPABASE_ANON_KEY=${{ secrets.GODGY_SUPABASE_ANON_KEY }}
+
+      - name: Zip the .app
+        working-directory: app
+        run: |
+          set -euo pipefail
+          cd build/ios/iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent Runner.app godgy-ios-simulator.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godgy-ios-simulator
+          path: app/build/ios/iphonesimulator/godgy-ios-simulator.zip
+          if-no-files-found: error

@@ -1,0 +1,184 @@
+name: build-apk
+
+on:
+  workflow_dispatch:
+  # بناء تلقائي لما حاجة تخص التطبيق تتغير على main — مش على كل كوميت.
+  # المسارات دي هي اللي بتدخل في الـAPK؛ تغيير ملف الوصفة نفسه بيعيد البناء.
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      # الكود نفسه في مستودع خاص: godgy-eg/godgy-source.
+      # الديبْلوي كي للقراءة بس، ومحصور في المستودع ده.
+      - uses: actions/checkout@v4
+        with:
+          repository: godgy-eg/godgy-source
+          ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # الكاش ده هو الفرق بين دقيقة وعشر دقايق: من غيره كل بناء بينزّل
+      # الـNDK وحزم Gradle من الأول.
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Add the Android project
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org app.godgy --project-name godgy /tmp/scaffold
+            cp -r /tmp/scaffold/android ./android
+          fi
+
+      - name: Skip lint (image_picker lint crashes on CI)
+        run: |
+          if [ -f android/build.gradle ]; then
+            cat >> android/build.gradle <<'GRADLE_EOF'
+
+          subprojects {
+              tasks.whenTaskAdded { task ->
+                  if (task.name.toLowerCase().contains("lint")) {
+                      task.enabled = false
+                  }
+              }
+          }
+          GRADLE_EOF
+          elif [ -f android/build.gradle.kts ]; then
+            cat >> android/build.gradle.kts <<'KTS_EOF'
+
+          subprojects {
+              tasks.configureEach {
+                  if (name.contains("lint", ignoreCase = true)) {
+                      enabled = false
+                  }
+              }
+          }
+          KTS_EOF
+          fi
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Write the release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.GODGY_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.GODGY_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.GODGY_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::release keystore secrets are missing (GODGY_KEYSTORE_B64 / GODGY_STORE_PASSWORD / GODGY_KEY_PASSWORD). Refusing to build a release APK signed with a throwaway debug key."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_PASS" > /dev/null 2>&1; then
+            echo "::error::the decoded keystore could not be opened with GODGY_STORE_PASSWORD. Refusing to build."
+            exit 1
+          fi
+          {
+            echo "GODGY_KEYSTORE=$RUNNER_TEMP/upload.jks"
+            echo "GODGY_STORE_PASSWORD=$STORE_PASS"
+            echo "GODGY_KEY_PASSWORD=$KEY_PASS"
+            echo "GODGY_KEY_ALIAS=upload"
+          } >> "$GITHUB_ENV"
+          echo "release keystore ready"
+          keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_PASS" 2>/dev/null | grep -E 'SHA1:' || true
+
+      # الرابط والمفتاح العام بييجوا من أسرار المستودع، مش من الكود.
+      - name: Check the Supabase settings
+        env:
+          SB_URL: ${{ secrets.GODGY_SUPABASE_URL }}
+          SB_KEY: ${{ secrets.GODGY_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SB_URL" ] || [ -z "$SB_KEY" ]; then
+            echo "::error::GODGY_SUPABASE_URL / GODGY_SUPABASE_ANON_KEY are missing. Refusing to build an app that cannot reach the server."
+            exit 1
+          fi
+          case "$SB_KEY" in
+            sb_publishable_*|eyJ*) : ;;
+            *) echo "::error::GODGY_SUPABASE_ANON_KEY does not look like a publishable key. Refusing to build."; exit 1 ;;
+          esac
+          echo "supabase settings present"
+
+      - name: Firebase identifiers must not be empty
+        working-directory: app
+        run: |
+          set -euo pipefail
+          # الإشعارات بقت معرّفات عمومية متكومّتة في lib/firebase_config.dart.
+          # قيمة فاضية معناها إصدار بيطلع وإشعاراته مقفولة في صمت، فالـbuild
+          # بيفشل هنا بدل ما يفشل عند المستخدم.
+          if grep -Eq "(apiKey|appId|messagingSenderId|projectId)[[:space:]]*=[[:space:]]*''" lib/firebase_config.dart; then
+            echo "::error::lib/firebase_config.dart has an empty Firebase value. Refusing to build an app with push switched off."
+            exit 1
+          fi
+          for k in apiKey appId messagingSenderId projectId; do
+            grep -Eq "$k[[:space:]]*=[[:space:]]*'[^']+'" lib/firebase_config.dart || {
+              echo "::error::FirebaseConfig.$k is missing. Refusing to build."; exit 1; }
+          done
+          echo "firebase identifiers present"
+
+      # رقم الإصدار: rc7 ورقم بناء أكبر من rc6 (1000) عشان التثبيت فوقه
+      # يشتغل كتحديث، وكل بناء بياخد رقمه الخاص عشان مايتلخبطش مع اللي قبله.
+      - name: Version
+        run: |
+          echo "GODGY_BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "GODGY_SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --build-name=1.0.0-b${{ github.run_number }} \
+            --build-number=${GODGY_BUILD_NUMBER} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            --dart-define=GODGY_VERSION_CODE=${GODGY_BUILD_NUMBER} \
+            --dart-define=GODGY_BUILD_SHA=${GODGY_SHORT_SHA} \
+            --dart-define=GODGY_SUPABASE_URL=${{ secrets.GODGY_SUPABASE_URL }} \
+            --dart-define=GODGY_SUPABASE_ANON_KEY=${{ secrets.GODGY_SUPABASE_ANON_KEY }}
+
+      # حزمة Play: نفس البصمة ونفس المفتاح، بس بصيغة AAB اللي المتجر بيقبلها.
+      - name: Build AAB for Play
+        run: |
+          flutter build appbundle --release \
+            --build-name=1.0.0-b${{ github.run_number }} \
+            --build-number=${GODGY_BUILD_NUMBER} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            --dart-define=GODGY_VERSION_CODE=${GODGY_BUILD_NUMBER} \
+            --dart-define=GODGY_BUILD_SHA=${GODGY_SHORT_SHA} \
+            --dart-define=GODGY_SUPABASE_URL=${{ secrets.GODGY_SUPABASE_URL }} \
+            --dart-define=GODGY_SUPABASE_ANON_KEY=${{ secrets.GODGY_SUPABASE_ANON_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godgy-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godgy-aab
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      # ملف الـmapping بتاع R8: من غيره أي crash في الإصدار بيطلع أسماء
+      # مختصرة ومش مقروء. لازم يتنشر مع نفس البناء.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godgy-mapping
+          path: app/build/app/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
