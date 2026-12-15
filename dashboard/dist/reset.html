@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#151412" />
+<title>كلمة سر جديدة — GODGY</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#151412; --surface:#1F1D1A; --surface2:#282522;
+    --text:#EEEBE6; --muted:#ABA59D;
+    --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.15);
+    --border:rgba(255,240,225,.11);
+    --success:#5BD58A; --danger:#F27A7A;
+    --r:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:"Cairo","Segoe UI",system-ui,-apple-system,sans-serif;
+    line-height:1.75;font-weight:500;-webkit-font-smoothing:antialiased;
+    display:flex;align-items:center;justify-content:center;
+    padding:24px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  .wrap{width:100%;max-width:420px}
+  .brand{font-weight:900;font-size:22px;color:var(--accent);text-align:center;letter-spacing:.5px;margin:0 0 18px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px 20px}
+  h1{font-size:18px;margin:0 0 6px;font-weight:800;line-height:1.6}
+  p.muted{color:var(--muted);font-size:13px;line-height:1.85;margin:0 0 4px}
+  label{display:block;font-size:12.5px;margin:16px 0 6px;color:var(--muted);font-weight:700}
+  input{
+    width:100%;padding:12px 13px;border:1px solid var(--border);border-radius:13px;
+    background:var(--surface2);font-family:inherit;font-size:15px;color:var(--text);
+  }
+  input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  button{
+    font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;border-radius:13px;
+    border:1px solid var(--border);background:var(--surface2);padding:12px 16px;color:var(--text);width:100%;
+  }
+  button.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:#fff;margin-top:18px;padding:13px}
+  button.primary:disabled{opacity:.6;cursor:not-allowed}
+  button.ghost{background:transparent;border-color:var(--accent);color:var(--accent);margin-top:10px}
+  .err{color:var(--danger);font-size:13px;font-weight:700;margin:10px 0 0;min-height:18px}
+  .ok{color:var(--success);font-size:13px;font-weight:700;margin:10px 0 0}
+  .note{color:var(--muted);font-size:12px;margin:14px 0 0;line-height:1.9}
+  .badge{display:inline-block;font-size:11.5px;font-weight:900;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-bottom:10px}
+  .hidden{display:none!important}
+  .big{font-size:15px;font-weight:800;margin:6px 0 0}
+  a.link{color:var(--accent);font-weight:800;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">GODGY</div>
+  <div class="card">
+    <div id="badge" class="badge hidden">استعادة كلمة السر</div>
+    <h1 id="title">بنظّب كلمة السر…</h1>
+    <p class="muted" id="sub">ثانية واحدة.</p>
+    <div id="body"></div>
+  </div>
+  <p class="note" id="foot">الرابط ده بيتفتح مرة واحدة. لو انتهت صلاحيته، هنبعتلك واحد جديد من هنا.</p>
+</div>
+
+<script src="supabase-js.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var SUPABASE_URL = 'https://cudhcxzxsvpuomeygwei.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_0t19_fRsvMvn8BVN8gc74g_Q7PPAP9j';
+  var MIN_LEN = 8;
+  var SITE_URL = location.origin + location.pathname;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var titleEl = $('title'), subEl = $('sub'), bodyEl = $('body'), footEl = $('foot'), badgeEl = $('badge');
+
+  var sb = null;
+  try {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+  } catch (e) {
+    showFatal('مش قادرين نحمّل مكتبة الدخول. جرّب تحديث الصفحة.');
+    return;
+  }
+
+  function setHead(t, s) { titleEl.textContent = t; subEl.textContent = s || ''; }
+  function showFatal(msg) {
+    badgeEl.classList.add('hidden');
+    setHead('الرابط مش شغال', msg || '');
+    bodyEl.innerHTML = '';
+    var b = document.createElement('button');
+    b.className = 'primary';
+    b.textContent = 'ابعتلي لينك جديد';
+    b.onclick = renderRequest;
+    bodyEl.appendChild(b);
+  }
+
+  /* ---------- قراءة التوكن من الرابط ----------
+     Supabase بيبعت التوكن في الهاش (#access_token=...&type=recovery) في الوضع
+     الافتراضي، وساعات بييجي ?code= (PKCE) أو ?token_hash=&type= (قالب الإيميل
+     الجديد). بنتعامل مع التلاتة. مفيش أي طبع للتوكن في الكونسول ولا في العنوان
+     بعد ما نستهلكه. */
+  function readParams() {
+    var out = {};
+    var h = (location.hash || '').replace(/^#/, '');
+    var q = (location.search || '').replace(/^\?/, '');
+    [h, q].forEach(function (chunk) {
+      if (!chunk) return;
+      chunk.split('&').forEach(function (pair) {
+        if (!pair) return;
+        var i = pair.indexOf('=');
+        var k = decodeURIComponent(i < 0 ? pair : pair.slice(0, i));
+        var v = i < 0 ? '' : decodeURIComponent(pair.slice(i + 1).replace(/\+/g, ' '));
+        if (!(k in out)) out[k] = v;
+      });
+    });
+    return out;
+  }
+
+  function scrubUrl() {
+    try { history.replaceState(null, '', location.origin + location.pathname); } catch (e) {}
+  }
+
+  var LINK_ERRORS = {
+    otp_expired: 'اللينك ده انتهت صلاحيته أو اتستخدم قبل كده.',
+    access_denied: 'اللينك ده مش صالح.',
+    invalid_token: 'اللينك ده مش صالح.'
+  };
+
+  async function start() {
+    var p = readParams();
+    if (p.error_code || p.error) {
+      scrubUrl();
+      return showFatal(LINK_ERRORS[p.error_code] || 'اللينك ده مش صالح أو انتهت صلاحيته.');
+    }
+    if (p.access_token && p.refresh_token) {
+      var r1 = await sb.auth.setSession({ access_token: p.access_token, refresh_token: p.refresh_token });
+      scrubUrl();
+      if (r1.error) return showFatal('اللينك ده انتهت صلاحيته أو اتستخدم قبل كده.');
+      return renderForm();
+    }
+    if (p.code) {
+      var r2 = await sb.auth.exchangeCodeForSession(p.code);
+      scrubUrl();
+      if (r2.error) return showFatal('اللينك ده انتهت صلاحيته أو اتستخدم قبل كده.');
+      return renderForm();
+    }
+    if (p.token_hash && (p.type === 'recovery' || !p.type)) {
+      var r3 = await sb.auth.verifyOtp({ token_hash: p.token_hash, type: 'recovery' });
+      scrubUrl();
+      if (r3.error) return showFatal('اللينك ده انتهت صلاحيته أو اتستخدم قبل كده.');
+      return renderForm();
+    }
+    // ممكن اللينك يفتح والصفحة أصلاً عندها جلسة استعادة من تاب تاني
+    var s = await sb.auth.getSession();
+    if (s && s.data && s.data.session) return renderForm();
+    showFatal('اللينك مش كامل — ناقصه الكود اللي بيثبت إنه ليك.');
+  }
+
+  function renderForm() {
+    badgeEl.classList.remove('hidden');
+    setHead('كلمة سر جديدة', 'اكتبها مرتين. ٨ حروف على الأقل.');
+    bodyEl.innerHTML =
+      '<label for="p1">كلمة السر الجديدة</label>' +
+      '<input id="p1" type="password" autocomplete="new-password" inputmode="text" />' +
+      '<label for="p2">تأكيد كلمة السر</label>' +
+      '<input id="p2" type="password" autocomplete="new-password" inputmode="text" />' +
+      '<p class="err" id="msg"></p>' +
+      '<button class="primary" id="go">حفظ كلمة السر</button>';
+    var msg = $('msg'), go = $('go');
+    go.onclick = async function () {
+      var a = $('p1').value, b = $('p2').value;
+      msg.textContent = '';
+      if (a.length < MIN_LEN) { msg.textContent = 'كلمة السر ' + MIN_LEN + ' حروف على الأقل.'; return; }
+      if (a !== b) { msg.textContent = 'الكلمتين مش زي بعض.'; return; }
+      go.disabled = true; go.textContent = 'بيتحفظ…';
+      var res = await sb.auth.updateUser({ password: a });
+      if (res.error) {
+        go.disabled = false; go.textContent = 'حفظ كلمة السر';
+        var m = String(res.error.message || '');
+        msg.textContent = /expired|invalid|session|jwt/i.test(m)
+          ? 'اللينك ده انتهت صلاحيته. اطلب لينك جديد من تحت.'
+          : 'السيرفر رفض كلمة السر: ' + m;
+        return;
+      }
+      try { await sb.auth.signOut(); } catch (e) {}
+      renderDone();
+    };
+  }
+
+  function renderDone() {
+    badgeEl.classList.remove('hidden');
+    setHead('اتغيرت', 'كلمة السر الجديدة بقت شغالة.');
+    footEl.classList.add('hidden');
+    bodyEl.innerHTML =
+      '<p class="ok">تقدر تدخل بيها دلوقتي من التطبيق.</p>' +
+      '<p class="note">اللينك ده اتقفل بعد الاستخدام، فمش هينفع تاني.</p>' +
+      '<button class="ghost" id="back">رجوع للتطبيق</button>';
+    $('back').onclick = function () {
+      try { location.href = 'https://godgy-eg.github.io/godgy/'; } catch (e) {}
+    };
+  }
+
+  function renderRequest() {
+    badgeEl.classList.remove('hidden');
+    setHead('لينك جديد', 'اكتب إيميل الحساب وهنبعتلك لينك استعادة جديد.');
+    bodyEl.innerHTML =
+      '<label for="em">الإيميل</label>' +
+      '<input id="em" type="email" autocomplete="email" inputmode="email" dir="ltr" />' +
+      '<p class="err" id="msg"></p>' +
+      '<button class="primary" id="send">ابعت اللينك</button>';
+    var msg = $('msg'), send = $('send');
+    send.onclick = async function () {
+      var em = ($('em').value || '').trim();
+      msg.textContent = '';
+      if (!em || em.indexOf('@') < 1) { msg.textContent = 'اكتب إيميل صح.'; return; }
+      send.disabled = true; send.textContent = 'بيبعت…';
+      var res = await sb.auth.resetPasswordForEmail(em, { redirectTo: SITE_URL });
+      send.disabled = false; send.textContent = 'ابعت اللينك';
+      if (res.error) { msg.textContent = 'مش قادرين نبعت دلوقتي: ' + (res.error.message || ''); return; }
+      // نفس الرد سواء الإيميل متسجل أو لأ — مش بنقول لو الحساب موجود.
+      setHead('بص على إيميلك', 'لو الإيميل ده لحساب عندنا، اللينك في السكة. افتحه من نفس الجهاز ده.');
+      bodyEl.innerHTML = '<p class="ok">اتبعت.</p><button class="ghost" id="again">ابعت تاني</button>';
+      $('again').onclick = renderRequest;
+    };
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>
