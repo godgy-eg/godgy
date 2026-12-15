@@ -217,7 +217,15 @@ jobs:
         working-directory: .
         run: |
           TAG="v1.0.0-${{ inputs.build_tag }}"
-          gh release view "$TAG" > /dev/null
+          # الإصدار بيتعمل هنا لو مش موجود. قبل كده كان `gh release view`
+          # بيفشل والتشغيل كله بيضيع بعد 5 دقايق بناء، لمجرد إن حد نسي
+          # يعمل الإصدار بإيده.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "GODGY 1.0.0-${{ inputs.build_tag }}" \
+              --prerelease \
+              --notes "بناء تلقائي: ${{ inputs.build_tag }}"
+          fi
           gh release upload "$TAG" \
             app/build/app/outputs/flutter-apk/app-release.apk \
             app/build/app/outputs/bundle/release/app-release.aab \
