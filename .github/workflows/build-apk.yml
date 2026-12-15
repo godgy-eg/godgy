@@ -1,3 +1,4 @@
+
 name: build-apk
 
 on:
@@ -9,6 +10,9 @@ on:
         default: 'rc33'
         type: string
   # الكود بقى في مستودع خاص، فالبناء بيتشغل من هنا بالإيد.
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -199,3 +203,19 @@ jobs:
           name: godgy-mapping
           path: app/build/app/outputs/mapping/release/mapping.txt
           if-no-files-found: error
+
+      # إرفاق الملفات بالإصدار: التوكن التلقائي (GITHUB_TOKEN) بيقدر يرفع
+      # على إصدار التاج اللي اتطلب في workflow_dispatch — من غير أي توكن خارجي.
+      # الشرط على build_tag عشان التشغيل اليدوي بس؛ أي تشغيل تاني بيتخطاها.
+      - name: Attach to release
+        if: success() && inputs.build_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: .
+        run: |
+          TAG="v1.0.0-${{ inputs.build_tag }}"
+          gh release view "$TAG" > /dev/null
+          gh release upload "$TAG" \
+            app/build/app/outputs/flutter-apk/app-release.apk \
+            app/build/app/outputs/bundle/release/app-release.aab \
+            --clobber
