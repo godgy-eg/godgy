@@ -211,6 +211,9 @@ jobs:
         if: success() && inputs.build_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # المستودع اللي عليه الإصدار: الـcheckout بيجيب godgy-source،
+          # فمن غير السطر ده gh بيدوّر على الإصدار في المستودع الغلط.
+          GH_REPO: godgy-eg/godgy
         working-directory: .
         run: |
           TAG="v1.0.0-${{ inputs.build_tag }}"
