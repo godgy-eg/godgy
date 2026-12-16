@@ -892,11 +892,20 @@ if (!LIB_OK) {
 function hardenClient(client) {
   if (!client || typeof client.from !== 'function') return client;
   var rawFrom = client.from.bind(client);
-  var SKIP = { updated_at: true, created_at: true };
+  // reviewed_at: السيرفر هو اللي بيختم وقت المراجعة، والمتصفح بيبعت وقته هو بصيغة
+  // تانية، فالمقارنة بالنص كانت بتفشل على رفض اتحفظ فعلًا.
+  var SKIP = { updated_at: true, created_at: true, reviewed_at: true };
 
   function sameVal(a, b) {
     if (a === b) return true;
     if (a == null || b == null) return a == null && b == null;
+    // وقتين بصيغتين مختلفتين (Z و+00:00، ميلي وميكرو) لحظة واحدة: بنقارن اللحظة.
+    var isoRe = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+    if (typeof a === 'string' && typeof b === 'string' && isoRe.test(a) && isoRe.test(b)) {
+      var ta = Date.parse(a.replace(' ', 'T'));
+      var tb = Date.parse(b.replace(' ', 'T'));
+      if (isFinite(ta) && isFinite(tb)) return Math.abs(ta - tb) < 1;
+    }
     var na = Number(a);
     var nb = Number(b);
     if (isFinite(na) && isFinite(nb) && String(a).trim() !== '' && String(b).trim() !== '') {
@@ -938,11 +947,11 @@ function hardenClient(client) {
     filters.forEach(function (f) { rq = rq.eq(f[0], f[1]); });
     return rq.limit(20).then(function (rb) {
       if (rb && rb.error) {
-        return { data: res.data, error: new Error('مش قادرين نتأكد من الحفظ على السيرفر. راجع السطر قبل ما تكمّل.') };
+        return { data: res.data, error: new Error('مش قادرين نتأكد من الحفظ على السيرفر. راجع السطر قبل ما تكمل.') };
       }
       var rows = (rb && rb.data) || [];
       if (isDelete) {
-        if (rows.length) return { data: res.data, error: new Error('السيرفر ما حذفش الصف. راجع القايمة قبل ما تكمّل.') };
+        if (rows.length) return { data: res.data, error: new Error('السيرفر ما حذفش الصف. راجع القايمة قبل ما تكمل.') };
         return res;
       }
       if (!rows.length) {
@@ -957,7 +966,7 @@ function hardenClient(client) {
         }
         if (allOk) return res;
       }
-      return { data: res.data, error: new Error('السيرفر ما حفظش القيمة المطلوبة. راجع السطر قبل ما تكمّل.') };
+      return { data: res.data, error: new Error('السيرفر ما حفظش القيمة المطلوبة. راجع السطر قبل ما تكمل.') };
     });
   }
 
@@ -1728,6 +1737,78 @@ async function requestsView() {
   view.appendChild(rList);
 }
 
+/* ---------- سبب رفض الإيصال ----------
+   الرفض من غير سبب بيخلّي صاحب الطلب مش عارف يصلّح إيه. الاختيارات دي بتتكتب في
+   review_note مع الحالة في نفس التحديث، والسيرفر بيرفض أي رفض من غيره. */
+const REJECT_PRESETS = ['الصورة مش واضحة', 'المبلغ مش مطابق', 'إيصال مش بتاعنا'];
+
+function askRejectReason() {
+  return new Promise((resolve) => {
+    let picked = '';
+    const back = el('div', 'godgyModalBack');
+    back.style.cssText =
+      'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;' +
+      'align-items:center;justify-content:center;z-index:9999;padding:16px';
+    const box = el('div', 'card');
+    box.style.cssText = 'max-width:420px;width:100%;max-height:90vh;overflow:auto';
+    box.appendChild(el('h2', null, 'سبب الرفض'));
+    box.appendChild(
+      el('p', 'muted', 'السبب بيوصل لصاحب الطلب زي ما هو. لازم تختار أو تكتب سبب قبل التأكيد.')
+    );
+    const chips = el('div');
+    chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
+    const input = document.createElement('textarea');
+    input.rows = 3;
+    input.placeholder = 'أو اكتب السبب بنفسك';
+    input.style.cssText = 'width:100%;box-sizing:border-box;margin-bottom:10px';
+    const confirm = el('button', 'ok', 'تأكيد الرفض');
+    confirm.disabled = true;
+    function sync() {
+      const typed = input.value.trim();
+      confirm.disabled = !(picked || typed);
+      Array.prototype.forEach.call(chips.children, (c) => {
+        c.classList.toggle('ok', c.dataset.preset === picked);
+      });
+    }
+    REJECT_PRESETS.concat(['سبب تاني']).forEach((p) => {
+      const c = el('button', '', p);
+      c.dataset.preset = p;
+      c.onclick = () => {
+        picked = p === 'سبب تاني' ? '' : p;
+        if (p === 'سبب تاني') input.focus();
+        sync();
+      };
+      chips.appendChild(c);
+    });
+    input.oninput = sync;
+    const cancel = el('button', '', 'إلغاء');
+    function close(v) {
+      back.remove();
+      resolve(v);
+    }
+    cancel.onclick = () => close(null);
+    confirm.onclick = () => {
+      const typed = input.value.trim();
+      const reason = picked ? (typed ? picked + ' — ' + typed : picked) : typed;
+      if (!reason) return;
+      close(reason);
+    };
+    back.onclick = (e) => {
+      if (e.target === back) close(null);
+    };
+    const row = el('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-start';
+    row.appendChild(confirm);
+    row.appendChild(cancel);
+    box.appendChild(chips);
+    box.appendChild(input);
+    box.appendChild(row);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    input.focus();
+  });
+}
+
 /* ---------- طلبات الدفع ---------- */
 // طلبات الدفع والإيصالات — الموافقة بتنادي admin_approve_payment على السيرفر
 async function paymentsView() {
@@ -1751,9 +1832,13 @@ async function paymentsView() {
           go('payments');
         }),
         btn('رفض', 'no', async () => {
+          const reason = await askRejectReason();
+          if (!reason) return;
+          // reviewed_by وreviewed_at بيختمهم السيرفر في نفس التحديث (تريجر 68)،
+          // والسبب هو اللي بيمشي لصاحب الطلب في الإشعار.
           const { error } = await sb
             .from('payment_requests')
-            .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
+            .update({ status: 'rejected', review_note: reason })
             .eq('id', p.id);
           if (error) throw error;
           go('payments');
@@ -1769,6 +1854,13 @@ async function paymentsView() {
       },
       acts
     );
+    // سبب الرفض ظاهر على الطلب نفسه، مش مخفي في السجل.
+    const note = String(p.review_note || '').trim();
+    if (note && p.status === 'rejected') {
+      const n = el('p', 'muted', 'سبب الرفض: ' + note);
+      n.style.margin = '6px 0 0';
+      card.appendChild(n);
+    }
     list.appendChild(card);
 
     // بلوك الإيصال بييجي قبل زراير الموافقة/الرفض، عشان ميتوافقش على طلب
@@ -2018,7 +2110,7 @@ async function commissionView() {
       const rb = await q('app_settings', (r) => r.eq('key', 'resale_code_hours').limit(1));
       const saved = rb[0] && rb[0].value != null ? Number(rb[0].value) : null;
       if (saved == null || saved !== want) {
-        toast('السيرفر ما حفظش المدة. راجع الرقم قبل ما تكمّل.', true);
+        toast('السيرفر ما حفظش المدة. راجع الرقم قبل ما تكمل.', true);
         return;
       }
       toast('اتحفظت صلاحية الكود: ' + saved + ' ساعة');
@@ -2107,7 +2199,7 @@ async function commissionView() {
       if (up.error) throw up.error;
       const rb = await q('commission_settings', (r) => r.limit(1));
       const saved = rb[0] && rb[0].welcome_bonus != null ? Number(rb[0].welcome_bonus) : null;
-      if (saved == null || Math.abs(saved - want) > 0.001) { toast('السيرفر ما حفظش المكافأة. راجع الرقم قبل ما تكمّل.', true); return; }
+      if (saved == null || Math.abs(saved - want) > 0.001) { toast('السيرفر ما حفظش المكافأة. راجع الرقم قبل ما تكمل.', true); return; }
       toast('اتحفظت مكافأة التسجيل: ' + money(saved));
       go('commission');
     })
@@ -5319,7 +5411,6 @@ async function areasView() {
     var r = d.rates || {};
     var visit = num(r.percent);
     var fApp = num(r.freeze_app_percent);
-    var fGym = num(r.freeze_gym_percent);
     var rApp = num(r.resale_app_percent);
     var rMarkup = num(r.resale_buyer_markup_percent);
     var rDeduct = num(r.resale_seller_deduction_percent);
@@ -5362,8 +5453,7 @@ async function areasView() {
       tb.appendChild(tr);
     }
     line('زيارة أو اشتراك (عمولة)', visit, 'ايوه — بتتخصم من المحفظة');
-    line('تجميد — نصيب التطبيق', fApp, 'ايوه — الجزء الوحيد اللي بيطلع من المحفظة');
-    line('تجميد — نصيبك انت', fGym, 'لأ — بيتسجل في الدفتر بس، وبتاخده كاش من المتدرب');
+    line('تجميد — عمولة التطبيق', fApp, 'ايوه — بتتخصم من المحفظة');
     line('إعادة بيع — عمولة التطبيق', rApp, 'ايوه — بتتخصم من المحفظة وقت التأكيد');
     line('إعادة بيع — زيادة على المشتري', rMarkup, 'لأ — المشتري بيدفعها كاش في الجيم');
     line('إعادة بيع — خصم من البائع', rDeduct, 'لأ — بتتخصم من نصيب البائع');
@@ -5373,8 +5463,7 @@ async function areasView() {
     var note = el(
       'p',
       'muted',
-      'تجميد: اللي بيطلع من محفظتك هو نصيب التطبيق بس (' + rate(fApp) + '). نصيبك (' + rate(fGym) + ') ' +
-        'بيتسجل كرقم في السجل، ومش بيتخصم ومش بيتضاف للمحفظة.'
+      'تجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، واللي بيطلع من محفظتك عمولة التطبيق بس (' + rate(fApp) + ').'
     );
     wrap.appendChild(note);
 
@@ -5386,15 +5475,13 @@ async function areasView() {
     var fee = 100;
     var sale = 500;
     var feeApp = pctOf(fee, fApp);
-    var feeGym = pctOf(fee, fGym);
     var buyer = rMarkup == null ? null : roundHalf(sale * (1 + rMarkup / 100));
     var seller = rDeduct == null ? null : roundHalf(sale * (1 - rDeduct / 100));
     var appCharge = pctOf(sale, rApp);
 
     var lines = [
       'تجميد برسوم ' + egp(fee) + ':',
-      '  نصيب التطبيق ' + rate(fApp) + ' = ' + egp(feeApp) + ' — بيتخصم من محفظتك',
-      '  نصيبك ' + rate(fGym) + ' = ' + egp(feeGym) + ' — بيتسجل بس، بتاخده كاش',
+      '  عمولة التطبيق ' + rate(fApp) + ' = ' + egp(feeApp) + ' — بتتخصم من محفظتك',
       '',
       'بيع بـ ' + egp(sale) + ':',
       '  المشتري بيدفع ' + egp(buyer) + ' (زيادة ' + rate(rMarkup) + ')',
@@ -7019,7 +7106,7 @@ async function areasView() {
     return frag;
   };
 
-  // ===== فلوس التجميد وإعادة البيع: خمسة أرقام في مكان واحد =====
+  // ===== فلوس التجميد وإعادة البيع: أربعة أرقام في مكان واحد =====
   // كل رقم بيتحفظ لوحده، وكل حفظ بيقرا اللي الخادم حفظه فعلاً وبيقول الرقم
   // اللي رجع. السطر اللي تحت كل رقم بيتحسب من القيم اللي في الخانات دلوقتي،
   // بنفس تقريب الخادم (نص بعيد عن الصفر)، ومش بيتحفظ — مثال بس.
@@ -7030,8 +7117,6 @@ async function areasView() {
     var rows = [
       { key: 'freeze_app_percent', label: 'نسبة التطبيق في التجميد',
         hint: 'دي الوحيدة اللي بتخرج من محفظة الجيم.' },
-      { key: 'freeze_gym_percent', label: 'نصيب صاحب الجيم في التجميد',
-        hint: 'بيتحصل كاش من المتدرب — بيتسجل في التقارير وبس، ومفيش رصيد بيتضاف لمحفظته.' },
       { key: 'resale_buyer_markup_percent', label: 'الزيادة على المشتري في إعادة البيع',
         hint: 'بتتضاف على سعر البيع، والمشتري بيدفعها كاش في الجيم.' },
       { key: 'resale_seller_deduction_percent', label: 'الخصم من البائع في إعادة البيع',
@@ -7062,7 +7147,7 @@ async function areasView() {
     // نفس تقريب الخادم: round على numeric، نص بعيد عن الصفر. الأرقام كلها موجبة هنا.
     function rnd(x) { return Math.round(x); }
     function draw() {
-      var fa = pctOf('freeze_app_percent'), fg = pctOf('freeze_gym_percent');
+      var fa = pctOf('freeze_app_percent');
       var bm = pctOf('resale_buyer_markup_percent'), sd = pctOf('resale_seller_deduction_percent');
       var ap = pctOf('resale_app_percent');
       var fbase = 60;            // 300 ج.م اشتراك في شهر 30 يوم × 6 أيام تجميد
@@ -7074,13 +7159,12 @@ async function areasView() {
       function bad(v) { return !isFinite(v) || v < 0 || v > 100; }
       var out = {
         freeze_app_percent: 'مثال: اشتراك 300 ج.م في شهر 30 يوم و6 أيام تجميد = 60 ج.م. التطبيق بياخد ' + money(rnd(fbase * fa / 100)) + ' من محفظة الجيم.',
-        freeze_gym_percent: 'نفس المثال: صاحب الجيم بياخد ' + money(rnd(fbase * fg / 100)) + ' كاش من المتدرب، ومفيش رصيد بيتضاف لمحفظته.',
         resale_buyer_markup_percent: 'مثال: بيع بـ 500 ج.م — المشتري بيدفع ' + money(buyer) + '.',
         resale_seller_deduction_percent: 'نفس المثال: البائع بياخد ' + money(seller) + '.',
         resale_app_percent: 'نفس المثال: التطبيق بياخد ' + money(appCharge) + ' من محفظة الجيم؛ الجيم بيمسك ' + money(holds) + ' كاش وبيفضل معاه ' + money(holds - appCharge) + '.'
       };
       var vals = {
-        freeze_app_percent: fa, freeze_gym_percent: fg, resale_buyer_markup_percent: bm,
+        freeze_app_percent: fa, resale_buyer_markup_percent: bm,
         resale_seller_deduction_percent: sd, resale_app_percent: ap
       };
       Object.keys(out).forEach(function (k) {
@@ -7093,9 +7177,9 @@ async function areasView() {
 
     var frag = document.createDocumentFragment();
     var card = el('div', 'card');
-    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — خمسة أرقام'));
+    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — أربعة أرقام'));
     card.appendChild(el('p', 'muted',
-      'التجميد: التطبيق بياخد نسبته من محفظة الجيم، وصاحب الجيم بياخد نصيبه كاش من المتدرب. ' +
+      'التجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، والتطبيق بياخد نسبته من محفظة الجيم. ' +
       'إعادة البيع: المشتري بيدفع سعر البيع + زيادته، والبائع بياخد سعر البيع − خصمه، والجيم بيمسك الفرق كاش، ' +
       'ونسبة التطبيق بتتحسب على سعر البيع وبتتخصم من محفظة الجيم وقت التأكيد. ' +
       'التقريب: مرة واحدة لكل سطر، نص بعيد عن الصفر.'));

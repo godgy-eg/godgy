@@ -888,6 +888,78 @@ async function requestsView() {
   view.appendChild(rList);
 }
 
+/* ---------- سبب رفض الإيصال ----------
+   الرفض من غير سبب بيخلّي صاحب الطلب مش عارف يصلّح إيه. الاختيارات دي بتتكتب في
+   review_note مع الحالة في نفس التحديث، والسيرفر بيرفض أي رفض من غيره. */
+const REJECT_PRESETS = ['الصورة مش واضحة', 'المبلغ مش مطابق', 'إيصال مش بتاعنا'];
+
+function askRejectReason() {
+  return new Promise((resolve) => {
+    let picked = '';
+    const back = el('div', 'godgyModalBack');
+    back.style.cssText =
+      'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;' +
+      'align-items:center;justify-content:center;z-index:9999;padding:16px';
+    const box = el('div', 'card');
+    box.style.cssText = 'max-width:420px;width:100%;max-height:90vh;overflow:auto';
+    box.appendChild(el('h2', null, 'سبب الرفض'));
+    box.appendChild(
+      el('p', 'muted', 'السبب بيوصل لصاحب الطلب زي ما هو. لازم تختار أو تكتب سبب قبل التأكيد.')
+    );
+    const chips = el('div');
+    chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
+    const input = document.createElement('textarea');
+    input.rows = 3;
+    input.placeholder = 'أو اكتب السبب بنفسك';
+    input.style.cssText = 'width:100%;box-sizing:border-box;margin-bottom:10px';
+    const confirm = el('button', 'ok', 'تأكيد الرفض');
+    confirm.disabled = true;
+    function sync() {
+      const typed = input.value.trim();
+      confirm.disabled = !(picked || typed);
+      Array.prototype.forEach.call(chips.children, (c) => {
+        c.classList.toggle('ok', c.dataset.preset === picked);
+      });
+    }
+    REJECT_PRESETS.concat(['سبب تاني']).forEach((p) => {
+      const c = el('button', '', p);
+      c.dataset.preset = p;
+      c.onclick = () => {
+        picked = p === 'سبب تاني' ? '' : p;
+        if (p === 'سبب تاني') input.focus();
+        sync();
+      };
+      chips.appendChild(c);
+    });
+    input.oninput = sync;
+    const cancel = el('button', '', 'إلغاء');
+    function close(v) {
+      back.remove();
+      resolve(v);
+    }
+    cancel.onclick = () => close(null);
+    confirm.onclick = () => {
+      const typed = input.value.trim();
+      const reason = picked ? (typed ? picked + ' — ' + typed : picked) : typed;
+      if (!reason) return;
+      close(reason);
+    };
+    back.onclick = (e) => {
+      if (e.target === back) close(null);
+    };
+    const row = el('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-start';
+    row.appendChild(confirm);
+    row.appendChild(cancel);
+    box.appendChild(chips);
+    box.appendChild(input);
+    box.appendChild(row);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    input.focus();
+  });
+}
+
 /* ---------- طلبات الدفع ---------- */
 // طلبات الدفع والإيصالات — الموافقة بتنادي admin_approve_payment على السيرفر
 async function paymentsView() {
@@ -911,9 +983,13 @@ async function paymentsView() {
           go('payments');
         }),
         btn('رفض', 'no', async () => {
+          const reason = await askRejectReason();
+          if (!reason) return;
+          // reviewed_by وreviewed_at بيختمهم السيرفر في نفس التحديث (تريجر 68)،
+          // والسبب هو اللي بيمشي لصاحب الطلب في الإشعار.
           const { error } = await sb
             .from('payment_requests')
-            .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
+            .update({ status: 'rejected', review_note: reason })
             .eq('id', p.id);
           if (error) throw error;
           go('payments');
@@ -929,6 +1005,13 @@ async function paymentsView() {
       },
       acts
     );
+    // سبب الرفض ظاهر على الطلب نفسه، مش مخفي في السجل.
+    const note = String(p.review_note || '').trim();
+    if (note && p.status === 'rejected') {
+      const n = el('p', 'muted', 'سبب الرفض: ' + note);
+      n.style.margin = '6px 0 0';
+      card.appendChild(n);
+    }
     list.appendChild(card);
 
     // بلوك الإيصال بييجي قبل زراير الموافقة/الرفض، عشان ميتوافقش على طلب
