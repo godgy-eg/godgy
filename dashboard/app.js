@@ -3490,7 +3490,7 @@ async function gymsView(opts) {
         svBox.appendChild(svRow);
       });
       box.appendChild(svBox);
-      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
+      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
       bonus.style.marginTop = '10px';
       if (!iAmAdmin) {
         bonus.input.disabled = true;
