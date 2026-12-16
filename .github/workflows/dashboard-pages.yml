@@ -40,7 +40,9 @@ jobs:
           python3 tools/make_icons.py
           cp -f manifest.webmanifest sw.js dist/
           # صفحات الخصوصية والشروط وحذف الحساب بتتنشر مع اللوحة على نفس الرابط
-          cp -f privacy.html terms.html delete-account.html gym.html confirmed.html dist/
+          # brand.css هو ملف ألوان الهوية اللي الصفحات القانونية بتستورده،
+          # فمن غيره الصفحات بتطلع من غير برتقالي.
+          cp -f privacy.html terms.html delete-account.html gym.html confirmed.html brand.css dist/
           ls -l dist
 
       # الموقع بيتبني في مجلد site/dashboard عشان الرابط يفضل /godgy/dashboard/
