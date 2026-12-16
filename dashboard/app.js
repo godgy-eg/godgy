@@ -978,6 +978,16 @@ async function paymentsView() {
     if (p.status === 'pending') {
       acts.push(
         btn('موافقة', 'ok', async () => {
+          // الموافقة على إيصال مش موجود في المخزن كانت بتعدّي وتخفي إن مفيش
+          // دليل. بنتأكد من الملف نفسه الأول، والسيرفر بيمنعها كمان (69).
+          const path = String((p.payload && p.payload.receipt_path) || p.receipt_path || '').trim();
+          if (!path) throw new Error('الطلب ده من غير إيصال — مش هينفع يتوافق من غيره');
+          const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+          const base = path.slice(path.lastIndexOf('/') + 1);
+          const found = await sb.storage.from('receipts').list(dir, { search: base, limit: 100 });
+          if (found && found.error) throw found.error;
+          const hit = ((found && found.data) || []).some((o) => o && o.name === base);
+          if (!hit) throw new Error('الإيصال مش موجود في المخزن — مش هينفع توافق على طلب من غير إيصال');
           const { error } = await sb.rpc('admin_approve_payment', { p_request: p.id });
           if (error) throw error;
           go('payments');
