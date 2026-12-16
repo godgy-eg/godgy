@@ -546,7 +546,7 @@
         }
         var rb = await sb.from('publish_fees').select('amount').eq('kind', kind).eq('days', days).limit(1);
         var saved = (rb.data && rb.data.length) ? Number(rb.data[0].amount) : null;
-        if (saved == null) { toast('مش قادرين نتأكد من الإضافة. راجع القايمة قبل ما تكمّل.', true); return; }
+        if (saved == null) { toast('مش قادرين نتأكد من الإضافة. راجع القايمة قبل ما تكمل.', true); return; }
         if (Math.abs(saved - amt) > 0.001) { toast('الخادم رجع مبلغ مختلف: ' + money(saved), true); return; }
         toast('اتضاف: ' + kindAr(kind) + ' ' + days + ' يوم = ' + money(saved));
         go('prices');
