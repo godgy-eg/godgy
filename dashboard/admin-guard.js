@@ -15,7 +15,7 @@
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
@@ -156,6 +156,7 @@
       prices: function () { return pricesView(); },
       switches: function () { return switchesView(); },
       periods: function () { return periodsView(); },
+      services: function () { return servicesView(); },
       broadcast: function () { return broadcastsView(); }
     };
     window.go = async function (name, opts) {
@@ -947,10 +948,17 @@
   }
 
   async function readSwitchRows() {
+    // source: المفتاح جاي من خدمة (اتولد معاها) ولا من قايمة المنصة.
+    var withSource = await sb.from('service_switches')
+      .select('kind,label,enabled,category,days,source,service_id').order('kind');
+    if (!withSource.error) {
+      SW_SCHEMA = { category: true, days: true, checked: true, source: true, note: '' };
+      return withSource.data || [];
+    }
     var full = await sb.from('service_switches')
       .select('kind,label,enabled,category,days').order('kind');
     if (!full.error) {
-      SW_SCHEMA = { category: true, days: true, checked: true, note: '' };
+      SW_SCHEMA = { category: true, days: true, checked: true, source: false, note: '' };
       return full.data || [];
     }
     var base = await sb.from('service_switches').select('kind,label,enabled').order('kind');
@@ -1157,7 +1165,9 @@
 
     kindRows.forEach(function (r) {
       var own = (pct[r.kind] != null) ? pct[r.kind] : null;
-      var sub = 'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
+      var fromService = SW_SCHEMA.source && r.source === 'service';
+      var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
+        'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
         (own == null ? ' (العامة)' : '') + '\n' + blast(r.kind) +
         (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
       var acts = [];
@@ -1974,6 +1984,158 @@
     return { rows: r.data || [], err: null, missing: false };
   }
 
+  /* ---------- الخدمات: الأدمن بيعملها، صاحب الجيم بيظبطها ----------
+     كل خدمة نوعها واحد من اتنين: حجز أو اشتراك. ده أول سؤال، وكل نوع ليه
+     فورم بتاعه. صاحب الجيم بيكمّل المواعيد والأسعار من التطبيق، والخدمة ما
+     بتوصلش للمتدرب قبل ما يكمّلها (published بيفضل false). */
+  async function servicesView() {
+    var v = document.getElementById('view');
+    var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
+    await resolveRole();
+
+    v.appendChild(el('h2', null, 'الخدمات'));
+    v.appendChild(el('p', 'muted',
+      'من هنا بتضيف الخدمة اللي بتظهر لصاحب الجيم: اسمها ونوعها. ' +
+      'صاحب الجيم بيظبط بعدها المواعيد والأسعار والأيام، ' +
+      'والخدمة ما بتظهرش للمتدرب قبل ما يظبطها.'));
+
+    var gymRows = null;
+    try {
+      gymRows = await q('gyms', function (r) { return r.select('id,name').order('name').limit(500); });
+    } catch (e) {
+      var errCard = el('div', 'card');
+      errCard.appendChild(el('h2', null, 'مش قادرين نقرا الجيمات'));
+      errCard.appendChild(el('p', 'muted', String((e && e.message) || e)));
+      errCard.appendChild(btn('حاول تاني', '', function () { go('services'); }));
+      v.appendChild(errCard);
+      return;
+    }
+
+
+    if (!(gymRows || []).length) {
+      v.appendChild(el('p', 'muted', 'مفيش جيمات لسه — الخدمة بتتضاف لجيم معيّن.'));
+      return;
+    }
+
+    function formCard(mode) {
+      var isSub = mode === 'subscription';
+      var card = el('div', 'card');
+      card.appendChild(el('h2', null, isSub ? 'أضف خدمة اشتراك' : 'أضف خدمة حجز'));
+      card.appendChild(el('p', 'muted', isSub
+        ? 'خدمة بتتباع مدة: صاحب الجيم بيحدد سعرها، والمتدرب بيستلم كود اشتراك. مالهاش مواعيد تتحدد للحجز.'
+        : 'خدمة بتتحجز ميعاد: صاحب الجيم بيحدد الفترات والمواعيد والأسعار والأيام.'));
+
+      card.appendChild(el('label', null, 'الجيم'));
+      var gymSel = document.createElement('select');
+      (gymRows || []).forEach(function (g) {
+        var o = document.createElement('option');
+        o.value = g.id;
+        o.textContent = g.name || '(بدون اسم)';
+        gymSel.appendChild(o);
+      });
+      card.appendChild(gymSel);
+
+      card.appendChild(el('label', null, 'اسم الخدمة'));
+      var nameIn = document.createElement('input');
+      nameIn.type = 'text';
+      nameIn.placeholder = isSub ? 'مثال: اشتراك شهر' : 'مثال: وجع دماغ';
+      card.appendChild(nameIn);
+
+      card.appendChild(el('p', 'muted',
+        'لكل خدمة مفتاحها الخاص بيتولّد معاها، وبيظهر في «مفاتيح الخدمات» وتقدر تقفله أو تفتحه زي أي مفتاح.'));
+
+      var daysIn = null;
+      if (isSub) {
+        card.appendChild(el('label', null, 'مدة الاشتراك بالأيام'));
+        daysIn = document.createElement('input');
+        daysIn.type = 'number';
+        daysIn.min = '1';
+        daysIn.value = '30';
+        daysIn.placeholder = '30';
+        card.appendChild(daysIn);
+      }
+
+      var out = el('p', 'muted', '');
+      out.style.margin = '8px 0 0';
+
+      if (IS_MAIN !== true) {
+        card.appendChild(el('p', 'muted', 'الإضافة للأدمن العام بس.'));
+        return card;
+      }
+
+      card.appendChild(btn(isSub ? 'أنشئ خدمة الاشتراك' : 'أنشئ خدمة الحجز', 'primary', async function () {
+        var name = String(nameIn.value || '').trim();
+        if (!name) { toast('اكتب اسم الخدمة.', true); return; }
+        var args = { p_gym: gymSel.value, p_name: name, p_mode: mode };
+        if (isSub) {
+          var d = parseInt(String(daysIn.value || ''), 10);
+          if (!(d > 0)) { toast('حدد مدة الاشتراك بالأيام.', true); return; }
+          args.p_days = d;
+        }
+        var res = await sb.rpc('admin_create_service', args);
+        if (res.error) { toast('السيرفر رفض الإنشاء: ' + res.error.message, true); return; }
+        var row = res.data || {};
+        if (!row.service_id) {
+          toast('السيرفر ما رجّعش رقم الخدمة — الإنشاء مش مؤكد.', true);
+          return;
+        }
+        var back = await sb.from('services').select('id,name,mode,kind,published,periods_configured').eq('id', row.service_id);
+        if (back.error || !back.data || !back.data.length) {
+          toast('الخدمة اتعملت بس مش ظاهرة في القراءة التانية — راجعها قبل ما تعتمد.', true);
+          return;
+        }
+        var srow = back.data[0];
+        out.textContent = 'اتعملت: ' + srow.name + ' — ' + (srow.mode === 'subscription' ? 'اشتراك' : 'حجز') +
+          ' • ' + (srow.published ? 'ظاهرة' : 'مستنية صاحب الجيم يظبطها') + ' • ' + srow.id;
+        toast('اتعملت الخدمة: ' + srow.name);
+        nameIn.value = '';
+      }));
+      card.appendChild(out);
+      return card;
+    }
+
+    v.appendChild(formCard('booking'));
+    v.appendChild(formCard('subscription'));
+
+    /* الخدمات اللي اتعملت: حالتها، وهل وصلت للمتدرب */
+    var listCard = el('div', 'card');
+    var services = [];
+    try {
+      services = await q('services', function (r) {
+        return r.select('id,gym_id,name,mode,kind,published,periods_configured,active')
+          .order('name').limit(60);
+      });
+    } catch (e) {
+      services = null;
+    }
+    if (services === null) {
+      listCard.appendChild(el('h2', null, 'آخر الخدمات'));
+      listCard.appendChild(el('p', 'muted', 'مقدرناش نقرا الخدمات دلوقتي — جرّب تحديث الشاشة.'));
+      v.appendChild(listCard);
+      return;
+    }
+    var gymName = {};
+    (gymRows || []).forEach(function (g) { gymName[g.id] = g.name || '(بدون اسم)'; });
+    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + services.length));
+    if (!services.length) {
+      listCard.appendChild(el('p', 'muted', 'مفيش خدمات لسه.'));
+    }
+    var list = el('div', 'list');
+    services.forEach(function (s) {
+      var state = s.published ? 'ظاهرة للمتدربين' : (s.periods_configured ? 'مظبوطة ومستنية النشر' : 'مستنية صاحب الجيم يظبطها');
+      list.appendChild(item(
+        (s.name || '(بدون اسم)') + ' — ' + (gymName[s.gym_id] || ''),
+        (s.mode === 'subscription' ? 'اشتراك' : 'حجز') + ' • ' + state,
+        { text: s.published ? 'ظاهرة' : 'مخفية', cls: s.published ? 'ok' : 'wait' },
+        []));
+    });
+    listCard.appendChild(list);
+    listCard.appendChild(el('p', 'muted',
+      'الخدمة ما بتظهرش للمتدرب غير لما صاحب الجيم يظبط فتراتها وأسعارها. ' +
+      'صاحب الجيم ما بيعملش خدمات بنفسه دلوقتي — لو عايز تفتحها له، ده مفتاح في السيرفر (owner_service_create) لسه مقفول.'));
+    v.appendChild(listCard);
+  }
+
   async function periodsView() {
     var v = document.getElementById('view');
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
@@ -1981,8 +2143,9 @@
 
     v.appendChild(el('h2', null, 'الفترات'));
     v.appendChild(el('p', 'muted',
-      'الفترات هي أسماء تقسيمات اليوم اللي صاحب الجيم بيحط عليها سعر ومواعيد: نشاط، مزاج، حماس، أي وقت. ' +
-      'الاسم اللي بيتضاف هنا بيظهر في التطبيق في شاشة إضافة الخدمة، والترتيب اللي هنا هو ترتيبه هناك.'));
+      'الفترة هي تقسيم اليوم اللي صاحب الجيم بيحط عليه سعر ومواعيد: نشاط، مزاج، حماس، أي وقت. ' +
+      'الاسم اللي بيتضاف هنا بيظهر لصاحب الجيم كاسم فترة جوه الخدمة، مش كخدمة. ' +
+      'الخدمات نفسها بتتضاف من «الخدمات» في الشريط: اسم الخدمة ونوعها حجز ولا اشتراك.'));
 
     var read = await readPeriodRows();
 
@@ -2005,7 +2168,8 @@
     var addCard = el('div', 'card');
     addCard.appendChild(el('h2', null, 'أضف فترة'));
     addCard.appendChild(el('p', 'muted',
-      'اسم الفترة اللي بتضيفه هنا هو اللي هيظهر لصاحب الجيم في التطبيق كاسم تقسيمة بيحط عليها سعر ومواعيد.'));
+      'اسم الفترة اللي بتضيفه هنا هو اللي هيظهر لصاحب الجيم كاسم تقسيمة جوه الخدمة، بيحط عليها سعر ومواعيد. ' +
+      'ده مش اسم خدمة — الخدمة بتتضاف من شاشة «الخدمات».'));
     addCard.appendChild(el('label', null, 'اسم الفترة'));
     var nameIn = document.createElement('input');
     nameIn.type = 'text';
