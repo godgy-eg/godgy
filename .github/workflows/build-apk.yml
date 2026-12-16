@@ -122,8 +122,12 @@ jobs:
             echo "::error::GODGY_SUPABASE_URL / GODGY_SUPABASE_ANON_KEY are missing. Refusing to build an app that cannot reach the server."
             exit 1
           fi
+          # المفاتيح القديمة (anon/service_role JWT، بتبدأ eyJ) اتقفلت على
+          # الخادم يوم 11 ديسمبر. أي إصدار بيطلع بيها كل نداءاته هتفشل بـ
+          # «Legacy API keys are disabled»، فبنرفض نبني بدل ما نطلع نسخة ميتة.
           case "$SB_KEY" in
-            sb_publishable_*|eyJ*) : ;;
+            sb_publishable_*) : ;;
+            eyJ*) echo "::error::GODGY_SUPABASE_ANON_KEY is a legacy JWT (eyJ...). Legacy keys are disabled on the server; set the publishable key. Refusing to build."; exit 1 ;;
             *) echo "::error::GODGY_SUPABASE_ANON_KEY does not look like a publishable key. Refusing to build."; exit 1 ;;
           esac
           echo "supabase settings present"
