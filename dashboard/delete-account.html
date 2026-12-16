@@ -5,38 +5,70 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>GODGY — حذف الحساب</title>
 <style>
-  :root { --ink:#1F2328; --muted:#6B7280; --bg:#F7F6F3; --card:#fff; --line:#E7E4DE; --orange:#EA580C; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif; line-height:1.8; }
-  main { max-width:720px; margin:0 auto; padding:24px 18px 60px; }
-  h1 { color:var(--orange); font-size:26px; margin:8px 0 4px; }
-  h2 { font-size:19px; margin:26px 0 8px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-top:14px; }
-  p, li { font-size:16px; }
-  .muted { color:var(--muted); font-size:14px; }
-  label { display:block; margin-top:12px; font-weight:700; font-size:15px; }
-  input, textarea { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; margin-top:6px; }
-  button { margin-top:16px; width:100%; padding:14px; border:0; border-radius:12px; background:var(--orange); color:#fff; font:inherit; font-weight:800; cursor:pointer; }
-  a { color:var(--orange); }
-  ul { padding-inline-start:20px; }
-  .back { display:flex; gap:8px; align-items:center; font-size:13px; font-weight:800; margin-bottom:6px; }
-  .back a { text-decoration:none; }
-  .back span { color:var(--muted); }
+  :root{
+    color-scheme:dark;
+    --bg:#151412; --surface:#1F1D1A; --surface2:#282522;
+    --text:#EEEBE6; --muted:#ABA59D;
+    --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.15);
+    --border:rgba(255,240,225,.11);
+    --success:#5BD58A; --danger:#F27A7A; --danger-soft:rgba(242,122,122,.15);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text); text-align:right;
+    font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;
+    line-height:1.85; font-weight:500; -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:760px; margin:0 auto; padding:26px 18px 70px}
+  .brand{display:flex; align-items:center; gap:8px; font-weight:900; font-size:19px; letter-spacing:.5px}
+  .brand .dot{width:8px; height:8px; border-radius:50%; background:var(--accent); display:inline-block}
+  .back{display:flex; gap:8px; align-items:center; font-size:13px; font-weight:800; margin:14px 0 0}
+  .back a{text-decoration:none; color:var(--accent)}
+  .back span{color:var(--muted)}
+  h1{font-size:23px; margin:14px 0 4px; font-weight:900; line-height:1.5; text-align:center}
+  .upd{color:var(--muted); font-size:12.5px; margin:0 0 16px; text-align:center}
+  h2{font-size:17px; margin:26px 0 10px; font-weight:900; color:var(--accent)}
+  .card{background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:16px 18px; margin:12px 0}
+  p,li{font-size:14.5px}
+  p{margin:8px 0}
+  ul{margin:6px 0 16px; padding-inline-start:22px; list-style-position:outside}
+  li{margin:6px 0}
+  b,strong{font-weight:900}
+  a{color:var(--accent)}
+  .muted{color:var(--muted); font-size:12.5px; line-height:1.8}
+  label{display:block; margin-top:12px; font-weight:800; font-size:13.5px}
+  input,textarea{
+    width:100%; padding:12px; margin-top:6px; font:inherit; font-size:14.5px;
+    color:var(--text); background:var(--surface2);
+    border:1px solid var(--border); border-radius:12px;
+  }
+  input::placeholder,textarea::placeholder{color:var(--muted)}
+  input:focus,textarea:focus{outline:none; border-color:var(--accent)}
+  button{
+    margin-top:16px; width:100%; padding:15px; cursor:pointer; font:inherit;
+    font-size:14.5px; font-weight:900; color:#fff;
+    border:1px solid var(--accent); border-radius:16px; background:var(--accent-fill);
+  }
+  footer{margin-top:34px; padding-top:16px; border-top:1px solid var(--border); color:var(--muted); font-size:12px}
+  footer p{margin:0; font-size:12px}
+  @media print{ :root{color-scheme:light} body{background:#fff;color:#111} .card{border-color:#ddd} h2{color:#b8460a} }
 </style>
 </head>
 <body>
 <main>
+  <div class="brand"><span>GODGY</span><span class="dot"></span></div>
+
   <nav class="back">
     <a href="privacy.html">سياسة الخصوصية</a>
     <span>·</span>
     <a href="terms.html">الشروط والأحكام</a>
   </nav>
-  <h1>GODGY — حذف الحساب والبيانات</h1>
-  <p class="muted">آخر تحديث: ديسمبر 2026</p>
+  <h1>حذف الحساب والبيانات</h1>
+  <p class="upd">آخر تحديث: 14 ديسمبر 2026</p>
 
   <div class="card">
     <p><strong>التطبيق:</strong> GODGY — تطبيق حجز الجيمات.</p>
-    <p><strong>المطوّر:</strong> عمرو المرصفاوي — <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
+    <p class="muted"><strong>المطوّر:</strong> عمرو المرصفاوي (مطوّر فرد)<br>لأي حاجة تخص بياناتك: <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
     <p class="muted">الصفحة دي لطلب حذف حسابك وبياناتك من GODGY، من غير ما تحتاج التطبيق على الموبايل.</p>
   </div>
 
@@ -77,6 +109,9 @@
     <p>لو التطبيق لسه معاك: من داخل GODGY، افتح «حسابي» ثم «طلب حذف الحساب». الطلب بيوصل لنفس المكان.</p>
     <p class="muted">لو عندك سؤال عن بياناتك قبل الحذف، ابعت على نفس الإيميل وفريق الدعم هيرد عليك.</p>
   </div>
+  <footer>
+    <p>GODGY · كل الحقوق محفوظة ٢٠٢٦ · <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
+  </footer>
 </main>
 <script>
   document.getElementById('f').addEventListener('submit', function (e) {
