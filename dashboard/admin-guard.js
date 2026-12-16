@@ -15,7 +15,7 @@
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'packages', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
@@ -144,6 +144,7 @@
   // الشاشات اللي بتترسم من الملف الرئيسي بتنادي الدالة دي بنفسها بعد ما تتأكد
   // إن الضغطة هتتنفذ. الضغطة اللي بتتلغي (شاشة لسه بترسم) مابتحرقش التمرير.
   window.godgyReveal = revealView;
+  window.godgyPackages = function () { return packagesView(); };
 
   function patchGo() {
     if (GO_PATCHED || typeof window.go !== 'function') return;
@@ -154,6 +155,7 @@
       password: function () { return passwordView(); },
       support: function () { return supportView(); },
       prices: function () { return pricesView(); },
+      packages: function () { return packagesView(); },
       switches: function () { return switchesView(); },
       periods: function () { return periodsView(); },
       services: function () { return servicesView(); },
@@ -1102,6 +1104,151 @@
       go('switches');
     }));
     return card;
+  }
+
+  /* ---------- باقات الشحن ----------
+     gym_packages هي اللي صاحب الجيم بيشوفها في شاشة الشحن. amount = المبلغ
+     اللي بيتحول، bonus = زيادة بتتضاف فوقه (مش جزء منه). الباقة الموقوفة
+     مابتظهرش عنده خالص لأن gym_package_options() بتقرا enabled بس وبتعرض
+     البونص في عمود لوحده. الكتابة للأدمن العام بس على السيرفر (admin_all_packages)،
+     وكل كتابة بتتقري تاني: لو رجع صفر صفوف بنقوله السيرفر رفض. */
+  async function packagesView() {
+    var v = document.getElementById('view');
+    var el = window.el, btn = window.btn, field = window.field, toast = window.toast;
+    var money = window.money || function (n) { return Number(n || 0).toLocaleString('en-US') + ' ج.م'; };
+    var list = el('div', 'list');
+    var current = [];
+
+    v.appendChild(el('h2', null, 'باقات الشحن'));
+    v.appendChild(
+      el('p', 'muted',
+        'الباقات اللي صاحب الجيم بيشوفها وهو بيشحن محفظة جيمه. «المبلغ» هو اللي بيتحول، و«البونص» زيادة بتتضاف فوقه وبتظهر له كبونص مش جزء من المبلغ. الباقة الموقوفة مابتظهرش عنده خالص.')
+    );
+
+    async function load() {
+      var rr = await sb.from('gym_packages').select('id,label,amount,bonus,enabled,sort').order('sort').order('amount');
+      if (rr.error) throw rr.error;
+      return rr.data || [];
+    }
+
+    function paint() {
+      list.innerHTML = '';
+      if (!current.length) {
+        list.appendChild(el('p', 'muted', 'مفيش باقات لسه — أضف أول باقة من الكارت اللي تحت.'));
+        return;
+      }
+      current.forEach(function (p) {
+        var box = el('div', 'item');
+        var top = el('div', 'row between');
+        var head = el('div', 'row');
+        head.appendChild(el('div', 't', p.label || ('باقة ' + p.amount)));
+        // البونص هو اللي بيفرق في الباقة، فمكانه جنب الاسم بشيب أخضر مش في
+        // السطر الرمادي الصغير. باقة من غير بونص مالهاش شيب خالص.
+        if (Number(p.bonus) > 0) {
+          var bonusChip = el('span', 'pill', '+ ' + Number(p.bonus) + ' بونص');
+          bonusChip.style.background = 'var(--success-soft)';
+          bonusChip.style.color = 'var(--success)';
+          bonusChip.style.marginInlineStart = '8px';
+          head.appendChild(bonusChip);
+        }
+        top.appendChild(head);
+        top.appendChild(el('span', 'pill ' + (p.enabled ? 'ok' : 'no'), p.enabled ? 'ظاهرة' : 'موقوفة'));
+        box.appendChild(top);
+        box.appendChild(el('div', 's', 'المبلغ: ' + money(p.amount) + ' • الترتيب: ' + (p.sort || 0)));
+        var bar = el('div', 'row');
+        bar.appendChild(btn(p.enabled ? 'إيقاف' : 'تفعيل', p.enabled ? 'no' : 'primary', function () { return toggle(p); }));
+        bar.appendChild(btn('تعديل', '', function () { return edit(p); }));
+        var arrows = el('div', 'row');
+        arrows.appendChild(btn('▲', '', function () { return move(p, -1); }));
+        arrows.appendChild(btn('▼', '', function () { return move(p, 1); }));
+        bar.appendChild(arrows);
+        box.appendChild(bar);
+        list.appendChild(box);
+      });
+    }
+
+    async function reload() { current = await load(); paint(); }
+
+    async function toggle(p) {
+      var res = await sb.from('gym_packages')
+        .update({ enabled: !p.enabled, updated_at: new Date().toISOString() })
+        .eq('id', p.id).select();
+      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ — التعديل للأدمن العام بس.', true); return; }
+      toast(res.data[0].enabled ? 'الباقة رجعت تظهر لصاحب الجيم.' : 'الباقة اتوقفت ومش هتظهر له.');
+      await reload();
+    }
+
+    async function edit(p) {
+      var lab = window.prompt('اسم الباقة', p.label || '');
+      if (lab === null) return;
+      var amt = window.prompt('المبلغ (ج.م)', String(p.amount));
+      if (amt === null) return;
+      var bon = window.prompt('البونص (ج.م) — 0 لو مفيش', String(p.bonus || 0));
+      if (bon === null) return;
+      var n = Math.round(Number(amt));
+      var b = Math.round(Number(bon));
+      if (!Number.isFinite(n) || n <= 0) { toast('المبلغ لازم يكون رقم أكبر من صفر.', true); return; }
+      if (!Number.isFinite(b) || b < 0) { toast('البونص لازم يكون صفر أو أكتر.', true); return; }
+      var res = await sb.from('gym_packages')
+        .update({ label: (lab || '').trim() || ('باقة ' + n), amount: n, bonus: b, updated_at: new Date().toISOString() })
+        .eq('id', p.id).select();
+      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ.', true); return; }
+      toast('اتحفظت الباقة: ' + money(n) + (b > 0 ? ' + بونص ' + money(b) : ''));
+      await reload();
+    }
+
+    async function move(p, dir) {
+      var i = -1;
+      for (var k = 0; k < current.length; k++) if (current[k].id === p.id) i = k;
+      var j = i + dir;
+      if (i < 0 || j < 0 || j >= current.length) { toast('مفيش باقة في الاتجاه ده.', true); return; }
+      var other = current[j];
+      var stamp = new Date().toISOString();
+      var sa = Number(p.sort) || 0;
+      var so = Number(other.sort) || 0;
+      if (sa === so) {
+        var r1 = await sb.from('gym_packages').update({ sort: sa + dir, updated_at: stamp }).eq('id', p.id).select();
+        if (r1.error || !r1.data || !r1.data.length) { toast('السيرفر رفض الترتيب.', true); return; }
+      } else {
+        var r2 = await sb.from('gym_packages').update({ sort: so, updated_at: stamp }).eq('id', p.id).select();
+        if (r2.error || !r2.data || !r2.data.length) { toast('السيرفر رفض الترتيب.', true); await reload(); return; }
+        var r3 = await sb.from('gym_packages').update({ sort: sa, updated_at: stamp }).eq('id', other.id).select();
+        if (r3.error || !r3.data || !r3.data.length) { toast('السيرفر رفض ترتيب ' + (other.label || 'الباقة') + '.', true); await reload(); return; }
+      }
+      await reload();
+    }
+
+    var addCard = el('div', 'card');
+    addCard.appendChild(el('h2', null, 'إضافة باقة'));
+    var fLabel = field('اسم الباقة', '');
+    var fAmount = field('المبلغ (ج.م)', '', 'number');
+    var fBonus = field('البونص (ج.م) — 0 لو مفيش', '0', 'number');
+    addCard.appendChild(fLabel);
+    addCard.appendChild(fAmount);
+    addCard.appendChild(fBonus);
+    addCard.appendChild(btn('أضف الباقة', 'primary', async function () {
+      var label = fLabel.input.value.trim();
+      var amt = Math.round(Number(fAmount.input.value));
+      var bon = Math.round(Number(fBonus.input.value || 0));
+      if (!Number.isFinite(amt) || amt <= 0) { toast('اكتب مبلغ أكبر من صفر.', true); return; }
+      if (!Number.isFinite(bon) || bon < 0) { toast('البونص لازم صفر أو أكتر.', true); return; }
+      var maxSort = current.reduce(function (m, x) { return Math.max(m, Number(x.sort) || 0); }, 0);
+      var res = await sb.from('gym_packages')
+        .insert({ label: label || ('باقة ' + amt), amount: amt, bonus: bon, enabled: true, sort: maxSort + 1 }).select();
+      if (res.error) { toast('مش ممكن الإضافة: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الإضافة.', true); return; }
+      toast('اتضافت الباقة وظهرت لصاحب الجيم.');
+      fLabel.input.value = '';
+      fAmount.input.value = '';
+      fBonus.input.value = '0';
+      await reload();
+    }));
+
+    v.appendChild(list);
+    v.appendChild(addCard);
+    await reload();
   }
 
   async function switchesView() {
