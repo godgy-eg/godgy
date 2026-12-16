@@ -3086,7 +3086,7 @@ async function gymView(opts) {
     const apRow = el('div', 'row');
     apRow.appendChild(
       btn('قبول الجيم', 'ok', async () => {
-        const rawAmt = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(bonusDefault));
+        const rawAmt = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
         if (rawAmt === null) return;
         const amt = Math.max(0, Math.round(Number(rawAmt || 0)));
         if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
@@ -3382,13 +3382,6 @@ async function gymsView(opts) {
 
   const head = el('div', 'row between gymhead');
   head.appendChild(el('h2', null, 'الجيمات'));
-  // زرار صغير في الهيدر: القايمة هي اللي تاخد العين، مش زرار الإضافة.
-  const newBtn = btn('+ جيم جديد', 'small', async () => {
-    window.__newGym = !window.__newGym;
-    go('gyms', opts);
-  });
-  newBtn.classList.add('gymnew');
-  head.appendChild(newBtn);
   view.appendChild(head);
 
   if (onlyOwner) {
@@ -3497,7 +3490,7 @@ async function gymsView(opts) {
         svBox.appendChild(svRow);
       });
       box.appendChild(svBox);
-      const bonus = field('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
       bonus.style.marginTop = '10px';
       if (!iAmAdmin) {
         bonus.input.disabled = true;
@@ -3536,35 +3529,6 @@ async function gymsView(opts) {
     view.appendChild(qcard);
   }
 
-  if (window.__newGym) {
-    const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
-    const gName = field('اسم الجيم', '');
-    const gArea = field('المنطقة', '');
-    const gAddr = field('العنوان', '');
-    const gPhone = field('التليفون', '');
-    const gLat = field('خط العرض', '');
-    const gLng = field('خط الطول', '');
-    const gOwner = pick('صاحب الجيم', ownerOpts, ownerOpts.length ? ownerOpts[0][0] : '');
-    view.appendChild(
-      formCard([el('h2', null, 'جيم جديد'), gName, gArea, gAddr, gPhone, gLat, gLng, gOwner], async () => {
-        if (!gName.input.value.trim()) throw new Error('اسم الجيم مطلوب.');
-        if (!gOwner.input.value) throw new Error('اختار صاحب الجيم.');
-        const { error } = await sb.from('gyms').insert({
-          name: gName.input.value.trim(),
-          area: gArea.input.value.trim(),
-          address: gAddr.input.value.trim(),
-          phone: gPhone.input.value.trim(),
-          lat: gLat.input.value === '' ? null : Number(gLat.input.value),
-          lng: gLng.input.value === '' ? null : Number(gLng.input.value),
-          owner_id: gOwner.input.value,
-        });
-        if (error) throw error;
-        window.__newGym = false;
-        go('gyms');
-      }, 'إضافة الجيم')
-    );
-  }
-
   const list = el('div', 'list');
   rows.forEach((g) => {
     const br = branches.filter((b) => b.gym_id === g.id).length;
@@ -3574,7 +3538,7 @@ async function gymsView(opts) {
     if (ap === 'pending') {
       acts.push(
         btn('قبول', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+          const raw = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
           if (raw === null) return;
           const amt = Math.max(0, Math.round(Number(raw || 0)));
           if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
@@ -3596,7 +3560,7 @@ async function gymsView(opts) {
     } else if (ap === 'rejected') {
       acts.push(
         btn('قبول الجيم', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+          const raw = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
           if (raw === null) return;
           const amt = Math.max(0, Math.round(Number(raw || 0)));
           if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
