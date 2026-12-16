@@ -1,3 +1,4 @@
+@import url("brand.css");
 /* ألوان اللوحة = توكنات التطبيق بالحرف (app/lib/theme.dart، Tokens.dark).
    اللوحة غامقة افتراضيًا زي التطبيق، والوضع النهاري موجود لو حبيت تقلبه
    من زرار «الوضع النهاري» تحت. */
@@ -5,8 +6,7 @@
   color-scheme:dark;
   --bg:#151412; --surface:#1F1D1A; --surface2:#282522; --surface3:#34302C;
   --text:#EEEBE6; --muted:#ABA59D;
-  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.15);
-  --border:rgba(255,240,225,.11);
+    --border:rgba(255,240,225,.11);
   --success:#5BD58A; --success-soft:rgba(91,213,138,.14);
   --danger:#F27A7A; --danger-soft:rgba(242,122,122,.15);
   --warn:#F59E0B; --warn-soft:rgba(245,158,11,.14);
@@ -16,8 +16,7 @@
   color-scheme:light;
   --bg:#F7F6F3; --surface:#fff; --surface2:#F2F2F0; --surface3:#E7E5E4;
   --text:#1F2328; --muted:#5B6068;
-  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.12);
-  --border:rgba(31,35,40,.10);
+    --border:rgba(31,35,40,.10);
   --success:#15803D; --success-soft:rgba(21,128,61,.12);
   --danger:#DC2626; --danger-soft:rgba(220,38,38,.12);
   --warn:#B45309; --warn-soft:rgba(180,83,9,.12);
@@ -34,7 +33,7 @@ label{display:block;font-size:12px;margin:12px 0 6px;color:var(--muted)}
 input,select{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface2);font-family:inherit;font-size:14px;color:var(--text)}
 button{font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;border-radius:13px;border:1px solid var(--border);background:var(--surface2);padding:9px 14px;color:var(--text)}
 button.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:#fff;width:100%;margin-top:14px;padding:12px}
-button.ok{background:var(--accent-soft);border-color:rgba(234,88,12,.45);color:var(--accent)}
+button.ok{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--accent)}
 button.no{color:var(--danger);border-color:var(--danger-soft)}
 button:disabled{opacity:.55;cursor:not-allowed}
 button.ghost{width:100%;margin-top:9px;background:transparent;border-color:transparent;color:var(--muted);font-weight:700}
@@ -76,8 +75,8 @@ th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border);lin
 th{color:var(--muted);font-size:11.5px;font-weight:700}
 @media(max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr;align-content:start}.side{flex-direction:row;overflow-x:auto;border-left:none;border-bottom:1px solid var(--border);padding:8px;gap:4px;position:sticky;top:0;z-index:5;background:var(--surface)}.brand{display:none}.nav{white-space:nowrap;padding:8px 12px;border-radius:999px}.view{padding:14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-.demo{background:rgba(234,88,12,.14);border-bottom:1px solid rgba(234,88,12,.32);color:#FDBA74;font-weight:800;font-size:12.5px;padding:9px 14px;text-align:center}
-:root[data-theme="light"] .demo{background:#FFF4E8;border-bottom-color:rgba(234,88,12,.35);color:#8A4B12}
+.demo{background:rgba(251,96,15,.14);border-bottom:1px solid rgba(251,96,15,.32);color:#FDBA74;font-weight:800;font-size:12.5px;padding:9px 14px;text-align:center}
+:root[data-theme="light"] .demo{background:#FFF4E8;border-bottom-color:rgba(251,96,15,.35);color:#8A4B12}
 
 /* رسم بياني بسيط */
 .chart{display:flex;gap:8px;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 12px 10px;margin-top:10px}

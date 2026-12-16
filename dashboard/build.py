@@ -9,6 +9,10 @@ import sys
 here = pathlib.Path(__file__).parent
 html = (here / 'index.html').read_text(encoding='utf-8')
 css = (here / 'styles.css').read_text(encoding='utf-8')
+brand = (here / 'brand.css').read_text(encoding='utf-8')
+# الألوان مصدرها brand.css؛ بيتحط مكان الاستيراد عشان الصفحة
+# تفضل ملف واحد من غير أي طلب خارجي.
+css = css.replace('@import url("brand.css");', brand)
 config = (here / 'config.js').read_text(encoding='utf-8')
 lib = (here / 'shim.js').read_text(encoding='utf-8')
 app = (here / 'app.js').read_text(encoding='utf-8')
@@ -27,7 +31,7 @@ out = out.replace('<script src="app.js"></script>', '<script>\n' + app + '\n</sc
 out = out.replace('<script src="owner.js"></script>', '<script>\n' + owner + '\n</script>')
 out = out.replace('<script src="admin-guard.js"></script>', '<script>\n' + guard + '\n</script>')
 
-for marker in ('styles.css', 'shim.js', 'config.js', 'recovery.js', 'app.js', 'owner.js', 'admin-guard.js'):
+for marker in ('styles.css', 'brand.css', 'shim.js', 'config.js', 'recovery.js', 'app.js', 'owner.js', 'admin-guard.js'):
     if marker in out:
         sys.exit(f'لسه فيه مرجع خارجي: {marker}')
 

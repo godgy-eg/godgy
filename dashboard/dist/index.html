@@ -15,6 +15,19 @@
 <meta name="apple-mobile-web-app-title" content="GODGY" />
 <meta name="mobile-web-app-capable" content="yes" />
 <style>
+/* ألوان الهوية في مكان واحد للويب كله.
+   البرتقالي الرسمي = لون اللوجو بالحرف (#FB600F)، والتعبئة اللي عليها نص
+   أبيض = نفس الصبغة أغمق (#C74C0C). نفس الأرقام اللي في lib/theme.dart
+   في التطبيق: تغيير اللون بيبدأ من هنا ومن هناك، مش من شاشة شاشة. */
+:root{
+  --accent:#FB600F;
+  --accent-fill:#C74C0C;
+  --accent-hover:#FF7A33;
+  --accent-soft:rgba(251,96,15,.15);
+  --accent-soft-2:rgba(251,96,15,.12);
+  --accent-ring:rgba(251,96,15,.45);
+}
+
 /* ألوان اللوحة = توكنات التطبيق بالحرف (app/lib/theme.dart، Tokens.dark).
    اللوحة غامقة افتراضيًا زي التطبيق، والوضع النهاري موجود لو حبيت تقلبه
    من زرار «الوضع النهاري» تحت. */
@@ -22,8 +35,7 @@
   color-scheme:dark;
   --bg:#151412; --surface:#1F1D1A; --surface2:#282522; --surface3:#34302C;
   --text:#EEEBE6; --muted:#ABA59D;
-  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.15);
-  --border:rgba(255,240,225,.11);
+    --border:rgba(255,240,225,.11);
   --success:#5BD58A; --success-soft:rgba(91,213,138,.14);
   --danger:#F27A7A; --danger-soft:rgba(242,122,122,.15);
   --warn:#F59E0B; --warn-soft:rgba(245,158,11,.14);
@@ -33,8 +45,7 @@
   color-scheme:light;
   --bg:#F7F6F3; --surface:#fff; --surface2:#F2F2F0; --surface3:#E7E5E4;
   --text:#1F2328; --muted:#5B6068;
-  --accent:#EA580C; --accent-fill:#C2410C; --accent-soft:rgba(234,88,12,.12);
-  --border:rgba(31,35,40,.10);
+    --border:rgba(31,35,40,.10);
   --success:#15803D; --success-soft:rgba(21,128,61,.12);
   --danger:#DC2626; --danger-soft:rgba(220,38,38,.12);
   --warn:#B45309; --warn-soft:rgba(180,83,9,.12);
@@ -51,7 +62,7 @@ label{display:block;font-size:12px;margin:12px 0 6px;color:var(--muted)}
 input,select{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface2);font-family:inherit;font-size:14px;color:var(--text)}
 button{font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;border-radius:13px;border:1px solid var(--border);background:var(--surface2);padding:9px 14px;color:var(--text)}
 button.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:#fff;width:100%;margin-top:14px;padding:12px}
-button.ok{background:var(--accent-soft);border-color:rgba(234,88,12,.45);color:var(--accent)}
+button.ok{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--accent)}
 button.no{color:var(--danger);border-color:var(--danger-soft)}
 button:disabled{opacity:.55;cursor:not-allowed}
 button.ghost{width:100%;margin-top:9px;background:transparent;border-color:transparent;color:var(--muted);font-weight:700}
@@ -93,8 +104,8 @@ th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border);lin
 th{color:var(--muted);font-size:11.5px;font-weight:700}
 @media(max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr;align-content:start}.side{flex-direction:row;overflow-x:auto;border-left:none;border-bottom:1px solid var(--border);padding:8px;gap:4px;position:sticky;top:0;z-index:5;background:var(--surface)}.brand{display:none}.nav{white-space:nowrap;padding:8px 12px;border-radius:999px}.view{padding:14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-.demo{background:rgba(234,88,12,.14);border-bottom:1px solid rgba(234,88,12,.32);color:#FDBA74;font-weight:800;font-size:12.5px;padding:9px 14px;text-align:center}
-:root[data-theme="light"] .demo{background:#FFF4E8;border-bottom-color:rgba(234,88,12,.35);color:#8A4B12}
+.demo{background:rgba(251,96,15,.14);border-bottom:1px solid rgba(251,96,15,.32);color:#FDBA74;font-weight:800;font-size:12.5px;padding:9px 14px;text-align:center}
+:root[data-theme="light"] .demo{background:#FFF4E8;border-bottom-color:rgba(251,96,15,.35);color:#8A4B12}
 
 /* رسم بياني بسيط */
 .chart{display:flex;gap:8px;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 12px 10px;margin-top:10px}
@@ -4011,12 +4022,15 @@ async function gymView(opts) {
     )
   );
   if (gym.approval !== 'approved') {
+    // نفس المكان اللي بيتكتب فيه الرقم في شاشة الجيمات: على الكارت، مش في
+    // صندوق منبثق. طريقة موافقة واحدة في كل الشاشات.
+    const detailBonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
+    detailBonus.style.marginTop = '10px';
+    view.appendChild(detailBonus);
     const apRow = el('div', 'row');
     apRow.appendChild(
       btn('قبول الجيم', 'ok', async () => {
-        const rawAmt = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(bonusDefault));
-        if (rawAmt === null) return;
-        const amt = Math.max(0, Math.round(Number(rawAmt || 0)));
+        const amt = Math.max(0, Math.round(Number(detailBonus.input.value || 0)));
         if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
         const { error } = await sb.rpc('approve_gym', { p_gym: gym.id, p_bonus: amt });
         if (error) throw error;
@@ -4310,13 +4324,6 @@ async function gymsView(opts) {
 
   const head = el('div', 'row between gymhead');
   head.appendChild(el('h2', null, 'الجيمات'));
-  // زرار صغير في الهيدر: القايمة هي اللي تاخد العين، مش زرار الإضافة.
-  const newBtn = btn('+ جيم جديد', 'small', async () => {
-    window.__newGym = !window.__newGym;
-    go('gyms', opts);
-  });
-  newBtn.classList.add('gymnew');
-  head.appendChild(newBtn);
   view.appendChild(head);
 
   if (onlyOwner) {
@@ -4425,7 +4432,7 @@ async function gymsView(opts) {
         svBox.appendChild(svRow);
       });
       box.appendChild(svBox);
-      const bonus = field('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
       bonus.style.marginTop = '10px';
       if (!iAmAdmin) {
         bonus.input.disabled = true;
@@ -4464,48 +4471,29 @@ async function gymsView(opts) {
     view.appendChild(qcard);
   }
 
-  if (window.__newGym) {
-    const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
-    const gName = field('اسم الجيم', '');
-    const gArea = field('المنطقة', '');
-    const gAddr = field('العنوان', '');
-    const gPhone = field('التليفون', '');
-    const gLat = field('خط العرض', '');
-    const gLng = field('خط الطول', '');
-    const gOwner = pick('صاحب الجيم', ownerOpts, ownerOpts.length ? ownerOpts[0][0] : '');
-    view.appendChild(
-      formCard([el('h2', null, 'جيم جديد'), gName, gArea, gAddr, gPhone, gLat, gLng, gOwner], async () => {
-        if (!gName.input.value.trim()) throw new Error('اسم الجيم مطلوب.');
-        if (!gOwner.input.value) throw new Error('اختار صاحب الجيم.');
-        const { error } = await sb.from('gyms').insert({
-          name: gName.input.value.trim(),
-          area: gArea.input.value.trim(),
-          address: gAddr.input.value.trim(),
-          phone: gPhone.input.value.trim(),
-          lat: gLat.input.value === '' ? null : Number(gLat.input.value),
-          lng: gLng.input.value === '' ? null : Number(gLng.input.value),
-          owner_id: gOwner.input.value,
-        });
-        if (error) throw error;
-        window.__newGym = false;
-        go('gyms');
-      }, 'إضافة الجيم')
-    );
-  }
-
   const list = el('div', 'list');
   rows.forEach((g) => {
     const br = branches.filter((b) => b.gym_id === g.id).length;
     const sv = services.filter((s) => s.gym_id === g.id).length;
     const ap = g.approval || 'pending';
+    // مكافأة الترحيب مكانها على الكارت نفسه، مش في صندوق منبثق بعد الضغط:
+    // طريقة موافقة واحدة، ومكان واحد للرقم.
+    let bonusField = null;
+    if (ap === 'pending' || ap === 'rejected') {
+      bonusField = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
+      bonusField.style.marginTop = '10px';
+    }
+    const bonusAmount = () => {
+      const raw = bonusField ? bonusField.input.value : '';
+      const amt = Math.max(0, Math.round(Number(raw || 0)));
+      if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+      return amt;
+    };
     const acts = [btn('فتح الجيم', 'ok', async () => go('gym', { id: g.id }))];
     if (ap === 'pending') {
       acts.push(
         btn('قبول', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
-          if (raw === null) return;
-          const amt = Math.max(0, Math.round(Number(raw || 0)));
-          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+          const amt = bonusAmount();
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -4524,10 +4512,7 @@ async function gymsView(opts) {
     } else if (ap === 'rejected') {
       acts.push(
         btn('قبول الجيم', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
-          if (raw === null) return;
-          const amt = Math.max(0, Math.round(Number(raw || 0)));
-          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+          const amt = bonusAmount();
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -4544,8 +4529,7 @@ async function gymsView(opts) {
         })
       );
     }
-    list.appendChild(
-      item(
+    const rowBox = item(
         g.name,
         (g.area || '—') + ' • ' + (g.address || '') +
           '\nصاحب الجيم: ' + ownerName(g.owner_id) +
@@ -4556,8 +4540,10 @@ async function gymsView(opts) {
           '\n' + gymVisibility(g, govs).why,
         { text: approvalAr(ap), cls: approvalCls(ap) },
         acts
-      )
-    );
+      );
+    if (bonusField && rowBox.lastElementChild) rowBox.insertBefore(bonusField, rowBox.lastElementChild);
+    else if (bonusField) rowBox.appendChild(bonusField);
+    list.appendChild(rowBox);
   });
   if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش جيمات مسجلة لسه.'));
   view.appendChild(list);
@@ -5677,7 +5663,7 @@ async function areasView() {
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'packages', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
@@ -5806,6 +5792,7 @@ async function areasView() {
   // الشاشات اللي بتترسم من الملف الرئيسي بتنادي الدالة دي بنفسها بعد ما تتأكد
   // إن الضغطة هتتنفذ. الضغطة اللي بتتلغي (شاشة لسه بترسم) مابتحرقش التمرير.
   window.godgyReveal = revealView;
+  window.godgyPackages = function () { return packagesView(); };
 
   function patchGo() {
     if (GO_PATCHED || typeof window.go !== 'function') return;
@@ -5816,6 +5803,7 @@ async function areasView() {
       password: function () { return passwordView(); },
       support: function () { return supportView(); },
       prices: function () { return pricesView(); },
+      packages: function () { return packagesView(); },
       switches: function () { return switchesView(); },
       periods: function () { return periodsView(); },
       services: function () { return servicesView(); },
@@ -6764,6 +6752,151 @@ async function areasView() {
       go('switches');
     }));
     return card;
+  }
+
+  /* ---------- باقات الشحن ----------
+     gym_packages هي اللي صاحب الجيم بيشوفها في شاشة الشحن. amount = المبلغ
+     اللي بيتحول، bonus = زيادة بتتضاف فوقه (مش جزء منه). الباقة الموقوفة
+     مابتظهرش عنده خالص لأن gym_package_options() بتقرا enabled بس وبتعرض
+     البونص في عمود لوحده. الكتابة للأدمن العام بس على السيرفر (admin_all_packages)،
+     وكل كتابة بتتقري تاني: لو رجع صفر صفوف بنقوله السيرفر رفض. */
+  async function packagesView() {
+    var v = document.getElementById('view');
+    var el = window.el, btn = window.btn, field = window.field, toast = window.toast;
+    var money = window.money || function (n) { return Number(n || 0).toLocaleString('en-US') + ' ج.م'; };
+    var list = el('div', 'list');
+    var current = [];
+
+    v.appendChild(el('h2', null, 'باقات الشحن'));
+    v.appendChild(
+      el('p', 'muted',
+        'الباقات اللي صاحب الجيم بيشوفها وهو بيشحن محفظة جيمه. «المبلغ» هو اللي بيتحول، و«البونص» زيادة بتتضاف فوقه وبتظهر له كبونص مش جزء من المبلغ. الباقة الموقوفة مابتظهرش عنده خالص.')
+    );
+
+    async function load() {
+      var rr = await sb.from('gym_packages').select('id,label,amount,bonus,enabled,sort').order('sort').order('amount');
+      if (rr.error) throw rr.error;
+      return rr.data || [];
+    }
+
+    function paint() {
+      list.innerHTML = '';
+      if (!current.length) {
+        list.appendChild(el('p', 'muted', 'مفيش باقات لسه — أضف أول باقة من الكارت اللي تحت.'));
+        return;
+      }
+      current.forEach(function (p) {
+        var box = el('div', 'item');
+        var top = el('div', 'row between');
+        var head = el('div', 'row');
+        head.appendChild(el('div', 't', p.label || ('باقة ' + p.amount)));
+        // البونص هو اللي بيفرق في الباقة، فمكانه جنب الاسم بشيب أخضر مش في
+        // السطر الرمادي الصغير. باقة من غير بونص مالهاش شيب خالص.
+        if (Number(p.bonus) > 0) {
+          var bonusChip = el('span', 'pill', '+ ' + Number(p.bonus) + ' بونص');
+          bonusChip.style.background = 'var(--success-soft)';
+          bonusChip.style.color = 'var(--success)';
+          bonusChip.style.marginInlineStart = '8px';
+          head.appendChild(bonusChip);
+        }
+        top.appendChild(head);
+        top.appendChild(el('span', 'pill ' + (p.enabled ? 'ok' : 'no'), p.enabled ? 'ظاهرة' : 'موقوفة'));
+        box.appendChild(top);
+        box.appendChild(el('div', 's', 'المبلغ: ' + money(p.amount) + ' • الترتيب: ' + (p.sort || 0)));
+        var bar = el('div', 'row');
+        bar.appendChild(btn(p.enabled ? 'إيقاف' : 'تفعيل', p.enabled ? 'no' : 'primary', function () { return toggle(p); }));
+        bar.appendChild(btn('تعديل', '', function () { return edit(p); }));
+        var arrows = el('div', 'row');
+        arrows.appendChild(btn('▲', '', function () { return move(p, -1); }));
+        arrows.appendChild(btn('▼', '', function () { return move(p, 1); }));
+        bar.appendChild(arrows);
+        box.appendChild(bar);
+        list.appendChild(box);
+      });
+    }
+
+    async function reload() { current = await load(); paint(); }
+
+    async function toggle(p) {
+      var res = await sb.from('gym_packages')
+        .update({ enabled: !p.enabled, updated_at: new Date().toISOString() })
+        .eq('id', p.id).select();
+      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ — التعديل للأدمن العام بس.', true); return; }
+      toast(res.data[0].enabled ? 'الباقة رجعت تظهر لصاحب الجيم.' : 'الباقة اتوقفت ومش هتظهر له.');
+      await reload();
+    }
+
+    async function edit(p) {
+      var lab = window.prompt('اسم الباقة', p.label || '');
+      if (lab === null) return;
+      var amt = window.prompt('المبلغ (ج.م)', String(p.amount));
+      if (amt === null) return;
+      var bon = window.prompt('البونص (ج.م) — 0 لو مفيش', String(p.bonus || 0));
+      if (bon === null) return;
+      var n = Math.round(Number(amt));
+      var b = Math.round(Number(bon));
+      if (!Number.isFinite(n) || n <= 0) { toast('المبلغ لازم يكون رقم أكبر من صفر.', true); return; }
+      if (!Number.isFinite(b) || b < 0) { toast('البونص لازم يكون صفر أو أكتر.', true); return; }
+      var res = await sb.from('gym_packages')
+        .update({ label: (lab || '').trim() || ('باقة ' + n), amount: n, bonus: b, updated_at: new Date().toISOString() })
+        .eq('id', p.id).select();
+      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ.', true); return; }
+      toast('اتحفظت الباقة: ' + money(n) + (b > 0 ? ' + بونص ' + money(b) : ''));
+      await reload();
+    }
+
+    async function move(p, dir) {
+      var i = -1;
+      for (var k = 0; k < current.length; k++) if (current[k].id === p.id) i = k;
+      var j = i + dir;
+      if (i < 0 || j < 0 || j >= current.length) { toast('مفيش باقة في الاتجاه ده.', true); return; }
+      var other = current[j];
+      var stamp = new Date().toISOString();
+      var sa = Number(p.sort) || 0;
+      var so = Number(other.sort) || 0;
+      if (sa === so) {
+        var r1 = await sb.from('gym_packages').update({ sort: sa + dir, updated_at: stamp }).eq('id', p.id).select();
+        if (r1.error || !r1.data || !r1.data.length) { toast('السيرفر رفض الترتيب.', true); return; }
+      } else {
+        var r2 = await sb.from('gym_packages').update({ sort: so, updated_at: stamp }).eq('id', p.id).select();
+        if (r2.error || !r2.data || !r2.data.length) { toast('السيرفر رفض الترتيب.', true); await reload(); return; }
+        var r3 = await sb.from('gym_packages').update({ sort: sa, updated_at: stamp }).eq('id', other.id).select();
+        if (r3.error || !r3.data || !r3.data.length) { toast('السيرفر رفض ترتيب ' + (other.label || 'الباقة') + '.', true); await reload(); return; }
+      }
+      await reload();
+    }
+
+    var addCard = el('div', 'card');
+    addCard.appendChild(el('h2', null, 'إضافة باقة'));
+    var fLabel = field('اسم الباقة', '');
+    var fAmount = field('المبلغ (ج.م)', '', 'number');
+    var fBonus = field('البونص (ج.م) — 0 لو مفيش', '0', 'number');
+    addCard.appendChild(fLabel);
+    addCard.appendChild(fAmount);
+    addCard.appendChild(fBonus);
+    addCard.appendChild(btn('أضف الباقة', 'primary', async function () {
+      var label = fLabel.input.value.trim();
+      var amt = Math.round(Number(fAmount.input.value));
+      var bon = Math.round(Number(fBonus.input.value || 0));
+      if (!Number.isFinite(amt) || amt <= 0) { toast('اكتب مبلغ أكبر من صفر.', true); return; }
+      if (!Number.isFinite(bon) || bon < 0) { toast('البونص لازم صفر أو أكتر.', true); return; }
+      var maxSort = current.reduce(function (m, x) { return Math.max(m, Number(x.sort) || 0); }, 0);
+      var res = await sb.from('gym_packages')
+        .insert({ label: label || ('باقة ' + amt), amount: amt, bonus: bon, enabled: true, sort: maxSort + 1 }).select();
+      if (res.error) { toast('مش ممكن الإضافة: ' + res.error.message, true); return; }
+      if (!res.data || !res.data.length) { toast('السيرفر رفض الإضافة.', true); return; }
+      toast('اتضافت الباقة وظهرت لصاحب الجيم.');
+      fLabel.input.value = '';
+      fAmount.input.value = '';
+      fBonus.input.value = '0';
+      await reload();
+    }));
+
+    v.appendChild(list);
+    v.appendChild(addCard);
+    await reload();
   }
 
   async function switchesView() {
@@ -7811,7 +7944,7 @@ async function areasView() {
     listCard.appendChild(list);
     listCard.appendChild(el('p', 'muted',
       'الخدمة ما بتظهرش للمتدرب غير لما صاحب الجيم يظبط فتراتها وأسعارها. ' +
-      'صاحب الجيم ما بيعملش خدمات بنفسه دلوقتي — لو عايز تفتحها له، فعّل مفتاح owner_service_create من «مفاتيح التطبيق» فوق.'));
+      'صاحب الجيم ما بيعملش خدمات بنفسه دلوقتي — لو عايز تفتحها له، ده مفتاح في السيرفر (owner_service_create) لسه مقفول.'));
     v.appendChild(listCard);
   }
 
