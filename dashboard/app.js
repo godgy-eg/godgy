@@ -3083,12 +3083,15 @@ async function gymView(opts) {
     )
   );
   if (gym.approval !== 'approved') {
+    // نفس المكان اللي بيتكتب فيه الرقم في شاشة الجيمات: على الكارت، مش في
+    // صندوق منبثق. طريقة موافقة واحدة في كل الشاشات.
+    const detailBonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
+    detailBonus.style.marginTop = '10px';
+    view.appendChild(detailBonus);
     const apRow = el('div', 'row');
     apRow.appendChild(
       btn('قبول الجيم', 'ok', async () => {
-        const rawAmt = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
-        if (rawAmt === null) return;
-        const amt = Math.max(0, Math.round(Number(rawAmt || 0)));
+        const amt = Math.max(0, Math.round(Number(detailBonus.input.value || 0)));
         if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
         const { error } = await sb.rpc('approve_gym', { p_gym: gym.id, p_bonus: amt });
         if (error) throw error;
@@ -3490,7 +3493,7 @@ async function gymsView(opts) {
         svBox.appendChild(svRow);
       });
       box.appendChild(svBox);
-      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
+      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
       bonus.style.marginTop = '10px';
       if (!iAmAdmin) {
         bonus.input.disabled = true;
@@ -3534,14 +3537,24 @@ async function gymsView(opts) {
     const br = branches.filter((b) => b.gym_id === g.id).length;
     const sv = services.filter((s) => s.gym_id === g.id).length;
     const ap = g.approval || 'pending';
+    // مكافأة الترحيب مكانها على الكارت نفسه، مش في صندوق منبثق بعد الضغط:
+    // طريقة موافقة واحدة، ومكان واحد للرقم.
+    let bonusField = null;
+    if (ap === 'pending' || ap === 'rejected') {
+      bonusField = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
+      bonusField.style.marginTop = '10px';
+    }
+    const bonusAmount = () => {
+      const raw = bonusField ? bonusField.input.value : '';
+      const amt = Math.max(0, Math.round(Number(raw || 0)));
+      if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+      return amt;
+    };
     const acts = [btn('فتح الجيم', 'ok', async () => go('gym', { id: g.id }))];
     if (ap === 'pending') {
       acts.push(
         btn('قبول', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
-          if (raw === null) return;
-          const amt = Math.max(0, Math.round(Number(raw || 0)));
-          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+          const amt = bonusAmount();
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -3560,10 +3573,7 @@ async function gymsView(opts) {
     } else if (ap === 'rejected') {
       acts.push(
         btn('قبول الجيم', 'ok', async () => {
-          const raw = window.prompt('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
-          if (raw === null) return;
-          const amt = Math.max(0, Math.round(Number(raw || 0)));
-          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
+          const amt = bonusAmount();
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -3580,8 +3590,7 @@ async function gymsView(opts) {
         })
       );
     }
-    list.appendChild(
-      item(
+    const rowBox = item(
         g.name,
         (g.area || '—') + ' • ' + (g.address || '') +
           '\nصاحب الجيم: ' + ownerName(g.owner_id) +
@@ -3592,8 +3601,10 @@ async function gymsView(opts) {
           '\n' + gymVisibility(g, govs).why,
         { text: approvalAr(ap), cls: approvalCls(ap) },
         acts
-      )
-    );
+      );
+    if (bonusField && rowBox.lastElementChild) rowBox.insertBefore(bonusField, rowBox.lastElementChild);
+    else if (bonusField) rowBox.appendChild(bonusField);
+    list.appendChild(rowBox);
   });
   if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش جيمات مسجلة لسه.'));
   view.appendChild(list);
