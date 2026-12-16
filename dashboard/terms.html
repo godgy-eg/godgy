@@ -43,8 +43,41 @@
   a{color:var(--accent)}
   .muted{color:var(--muted); font-size:12.5px; line-height:1.8}
   .note{background:var(--accent-soft); border-color:rgba(234,88,12,.35)}
-  footer{margin-top:34px; padding-top:16px; border-top:1px solid var(--border); color:var(--muted); font-size:12.5px}
+  footer{margin-top:34px; padding-top:16px; border-top:1px solid var(--border); color:var(--muted); font-size:12px}
+  footer p{margin:0; font-size:12px}
   @media print{ :root{color-scheme:light} body{background:#fff;color:#111} .card{border-color:#ddd} h2{color:#b8460a} }
+
+  /* شريط التابات: عمودين ثابتين — مابيلفش مهما ضاق العرض */
+  .tabs{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 10px}
+  .tabs a{
+    display:block; text-align:center; white-space:nowrap; text-decoration:none;
+    padding:10px 8px; border-radius:12px; font-size:13px; font-weight:900;
+    color:var(--muted); border:1px solid var(--border); background:var(--surface2);
+  }
+  .tabs a.on{background:var(--accent); border-color:var(--accent); color:#1a1208}
+  /* «حذف الحساب» إجراء مش مستند: صف لوحده بلون تحذيري، مش تاب تالت */
+  .action-row{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    margin:0 0 16px; padding:12px 14px; border-radius:14px; text-decoration:none;
+    border:1px solid rgba(242,122,122,.38); background:var(--danger-soft);
+  }
+  .action-row .t{font-size:13.5px; font-weight:900; color:var(--danger)}
+  .action-row .s{font-size:11.5px; font-weight:700; color:var(--muted)}
+  /* النص الطويل مقفول ورا زرار واحد */
+  .read-btn{
+    width:100%; display:flex; align-items:center; justify-content:center; gap:8px;
+    margin:4px 0 0; padding:15px; border-radius:16px; cursor:pointer;
+    border:1px solid var(--accent); background:var(--accent-fill); color:#fff;
+    font:inherit; font-size:14.5px; font-weight:900;
+  }
+  #doc[hidden]{display:none}
+  /* محاذاة واحدة: العنوان والتاريخ في النص، وكل الكلام اللي تحتهم يمين */
+  h1,.upd{text-align:center}
+  body{text-align:right}
+  h2{margin:26px 0 10px}
+  h3{margin:18px 0 6px}
+  ul,ol{margin:6px 0 16px; padding-inline-start:22px; list-style-position:outside}
+  li{margin:6px 0}
 </style>
 </head>
 <body>
@@ -57,14 +90,26 @@
   <div class="tabs">
     <a href="privacy.html">سياسة الخصوصية</a>
     <a class="on" href="terms.html">الشروط والأحكام</a>
-    <a href="delete-account.html">حذف الحساب</a>
   </div>
+
+  <a class="action-row" href="delete-account.html">
+    <span class="t">حذف الحساب</span>
+    <span class="s">إجراء مش مستند — اطلب حذف حسابك وبياناتك</span>
+  </a>
+
 
   <div class="card">
-    <p>الشروط دي هي الاتفاق بينك وبين GODGY على استخدام التطبيق. مكتوبة بالمصري عشان تكون واضحة، وبنفس المعنى اللي بيتطبق فعلاً.</p>
+    <p><b>GODGY</b> تطبيق بيوصل المتدربين بأصحاب الجيمات. الشروط دي بتقول حقوقك وواجباتك إنت والجيم، وإحنا بنمشي عليها.</p>
+    <p class="muted">التطبيق: GODGY (اسم الحزمة <span dir="ltr">app.godgy.godgy</span>)<br>
+    المطوّر: عمرو المرصفاوي (مطوّر فرد)<br>
+    لأي حاجة تخص الشروط: <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
   </div>
 
-  <h2>١) الخدمة</h2>
+  
+  <button class="read-btn" id="read" type="button" aria-expanded="false" aria-controls="doc">اقرأ الشروط والأحكام</button>
+
+  <div id="doc" hidden>
+<h2>١) الخدمة</h2>
   <p>GODGY منصة بتربط المتدربين بأصحاب الجيمات: صاحب الجيم بينشر جيمه وخدماته وأسعاره ومواعيده، والمتدرب بيدور ويحجز ويشترك ويدخل بالكود، وإدارة GODGY بتراجع طلبات الجيمات والمدفوعات وبتدير المنصة.</p>
   <p><b>الجيم هو اللي بيقدّم الخدمة الرياضية: المكان والمدرب والمواعيد والنظافة. GODGY بتوفر الحجز والكود والمراجعة والتسجيل.</p>
 
@@ -143,9 +188,31 @@
   <h2>١٢) القانون والتواصل</h2>
   <p>الشروط دي محكومة بقوانين جمهورية مصر العربية. لأي سؤال أو اعتراض: <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
 
+    </div>
+
   <footer>
-    <p>GODGY · الخصوصية: <a href="privacy.html">سياسة الخصوصية</a> · حذف الحساب: <a href="delete-account.html">من هنا</a></p>
+    <p>GODGY · كل الحقوق محفوظة ٢٠٢٦ · <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
   </footer>
 </div>
+
+<script>
+(function(){
+  var b = document.getElementById('read');
+  var d = document.getElementById('doc');
+  var open = 'اقرأ الشروط والأحكام', shut = 'اقفل الشروط';
+  b.addEventListener('click', function(){
+    if (d.hasAttribute('hidden')) {
+      d.removeAttribute('hidden');
+      b.textContent = shut;
+      b.setAttribute('aria-expanded', 'true');
+    } else {
+      d.setAttribute('hidden', '');
+      b.textContent = open;
+      b.setAttribute('aria-expanded', 'false');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+})();
+</script>
 </body>
 </html>
