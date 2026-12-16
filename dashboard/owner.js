@@ -719,7 +719,6 @@
     var r = d.rates || {};
     var visit = num(r.percent);
     var fApp = num(r.freeze_app_percent);
-    var fGym = num(r.freeze_gym_percent);
     var rApp = num(r.resale_app_percent);
     var rMarkup = num(r.resale_buyer_markup_percent);
     var rDeduct = num(r.resale_seller_deduction_percent);
@@ -762,8 +761,7 @@
       tb.appendChild(tr);
     }
     line('زيارة أو اشتراك (عمولة)', visit, 'ايوه — بتتخصم من المحفظة');
-    line('تجميد — نصيب التطبيق', fApp, 'ايوه — الجزء الوحيد اللي بيطلع من المحفظة');
-    line('تجميد — نصيبك انت', fGym, 'لأ — بيتسجل في الدفتر بس، وبتاخده كاش من المتدرب');
+    line('تجميد — عمولة التطبيق', fApp, 'ايوه — بتتخصم من المحفظة');
     line('إعادة بيع — عمولة التطبيق', rApp, 'ايوه — بتتخصم من المحفظة وقت التأكيد');
     line('إعادة بيع — زيادة على المشتري', rMarkup, 'لأ — المشتري بيدفعها كاش في الجيم');
     line('إعادة بيع — خصم من البائع', rDeduct, 'لأ — بتتخصم من نصيب البائع');
@@ -773,8 +771,7 @@
     var note = el(
       'p',
       'muted',
-      'تجميد: اللي بيطلع من محفظتك هو نصيب التطبيق بس (' + rate(fApp) + '). نصيبك (' + rate(fGym) + ') ' +
-        'بيتسجل كرقم في السجل، ومش بيتخصم ومش بيتضاف للمحفظة.'
+      'تجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، واللي بيطلع من محفظتك عمولة التطبيق بس (' + rate(fApp) + ').'
     );
     wrap.appendChild(note);
 
@@ -786,15 +783,13 @@
     var fee = 100;
     var sale = 500;
     var feeApp = pctOf(fee, fApp);
-    var feeGym = pctOf(fee, fGym);
     var buyer = rMarkup == null ? null : roundHalf(sale * (1 + rMarkup / 100));
     var seller = rDeduct == null ? null : roundHalf(sale * (1 - rDeduct / 100));
     var appCharge = pctOf(sale, rApp);
 
     var lines = [
       'تجميد برسوم ' + egp(fee) + ':',
-      '  نصيب التطبيق ' + rate(fApp) + ' = ' + egp(feeApp) + ' — بيتخصم من محفظتك',
-      '  نصيبك ' + rate(fGym) + ' = ' + egp(feeGym) + ' — بيتسجل بس، بتاخده كاش',
+      '  عمولة التطبيق ' + rate(fApp) + ' = ' + egp(feeApp) + ' — بتتخصم من محفظتك',
       '',
       'بيع بـ ' + egp(sale) + ':',
       '  المشتري بيدفع ' + egp(buyer) + ' (زيادة ' + rate(rMarkup) + ')',

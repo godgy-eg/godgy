@@ -43,11 +43,20 @@ if (!LIB_OK) {
 function hardenClient(client) {
   if (!client || typeof client.from !== 'function') return client;
   var rawFrom = client.from.bind(client);
-  var SKIP = { updated_at: true, created_at: true };
+  // reviewed_at: السيرفر هو اللي بيختم وقت المراجعة، والمتصفح بيبعت وقته هو بصيغة
+  // تانية، فالمقارنة بالنص كانت بتفشل على رفض اتحفظ فعلًا.
+  var SKIP = { updated_at: true, created_at: true, reviewed_at: true };
 
   function sameVal(a, b) {
     if (a === b) return true;
     if (a == null || b == null) return a == null && b == null;
+    // وقتين بصيغتين مختلفتين (Z و+00:00، ميلي وميكرو) لحظة واحدة: بنقارن اللحظة.
+    var isoRe = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+    if (typeof a === 'string' && typeof b === 'string' && isoRe.test(a) && isoRe.test(b)) {
+      var ta = Date.parse(a.replace(' ', 'T'));
+      var tb = Date.parse(b.replace(' ', 'T'));
+      if (isFinite(ta) && isFinite(tb)) return Math.abs(ta - tb) < 1;
+    }
     var na = Number(a);
     var nb = Number(b);
     if (isFinite(na) && isFinite(nb) && String(a).trim() !== '' && String(b).trim() !== '') {
@@ -89,11 +98,11 @@ function hardenClient(client) {
     filters.forEach(function (f) { rq = rq.eq(f[0], f[1]); });
     return rq.limit(20).then(function (rb) {
       if (rb && rb.error) {
-        return { data: res.data, error: new Error('مش قادرين نتأكد من الحفظ على السيرفر. راجع السطر قبل ما تكمّل.') };
+        return { data: res.data, error: new Error('مش قادرين نتأكد من الحفظ على السيرفر. راجع السطر قبل ما تكمل.') };
       }
       var rows = (rb && rb.data) || [];
       if (isDelete) {
-        if (rows.length) return { data: res.data, error: new Error('السيرفر ما حذفش الصف. راجع القايمة قبل ما تكمّل.') };
+        if (rows.length) return { data: res.data, error: new Error('السيرفر ما حذفش الصف. راجع القايمة قبل ما تكمل.') };
         return res;
       }
       if (!rows.length) {
@@ -108,7 +117,7 @@ function hardenClient(client) {
         }
         if (allOk) return res;
       }
-      return { data: res.data, error: new Error('السيرفر ما حفظش القيمة المطلوبة. راجع السطر قبل ما تكمّل.') };
+      return { data: res.data, error: new Error('السيرفر ما حفظش القيمة المطلوبة. راجع السطر قبل ما تكمل.') };
     });
   }
 
@@ -1169,7 +1178,7 @@ async function commissionView() {
       const rb = await q('app_settings', (r) => r.eq('key', 'resale_code_hours').limit(1));
       const saved = rb[0] && rb[0].value != null ? Number(rb[0].value) : null;
       if (saved == null || saved !== want) {
-        toast('السيرفر ما حفظش المدة. راجع الرقم قبل ما تكمّل.', true);
+        toast('السيرفر ما حفظش المدة. راجع الرقم قبل ما تكمل.', true);
         return;
       }
       toast('اتحفظت صلاحية الكود: ' + saved + ' ساعة');
@@ -1258,7 +1267,7 @@ async function commissionView() {
       if (up.error) throw up.error;
       const rb = await q('commission_settings', (r) => r.limit(1));
       const saved = rb[0] && rb[0].welcome_bonus != null ? Number(rb[0].welcome_bonus) : null;
-      if (saved == null || Math.abs(saved - want) > 0.001) { toast('السيرفر ما حفظش المكافأة. راجع الرقم قبل ما تكمّل.', true); return; }
+      if (saved == null || Math.abs(saved - want) > 0.001) { toast('السيرفر ما حفظش المكافأة. راجع الرقم قبل ما تكمل.', true); return; }
       toast('اتحفظت مكافأة التسجيل: ' + money(saved));
       go('commission');
     })

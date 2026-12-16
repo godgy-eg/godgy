@@ -1533,7 +1533,7 @@
     return frag;
   };
 
-  // ===== فلوس التجميد وإعادة البيع: خمسة أرقام في مكان واحد =====
+  // ===== فلوس التجميد وإعادة البيع: أربعة أرقام في مكان واحد =====
   // كل رقم بيتحفظ لوحده، وكل حفظ بيقرا اللي الخادم حفظه فعلاً وبيقول الرقم
   // اللي رجع. السطر اللي تحت كل رقم بيتحسب من القيم اللي في الخانات دلوقتي،
   // بنفس تقريب الخادم (نص بعيد عن الصفر)، ومش بيتحفظ — مثال بس.
@@ -1544,8 +1544,6 @@
     var rows = [
       { key: 'freeze_app_percent', label: 'نسبة التطبيق في التجميد',
         hint: 'دي الوحيدة اللي بتخرج من محفظة الجيم.' },
-      { key: 'freeze_gym_percent', label: 'نصيب صاحب الجيم في التجميد',
-        hint: 'بيتحصل كاش من المتدرب — بيتسجل في التقارير وبس، ومفيش رصيد بيتضاف لمحفظته.' },
       { key: 'resale_buyer_markup_percent', label: 'الزيادة على المشتري في إعادة البيع',
         hint: 'بتتضاف على سعر البيع، والمشتري بيدفعها كاش في الجيم.' },
       { key: 'resale_seller_deduction_percent', label: 'الخصم من البائع في إعادة البيع',
@@ -1576,7 +1574,7 @@
     // نفس تقريب الخادم: round على numeric، نص بعيد عن الصفر. الأرقام كلها موجبة هنا.
     function rnd(x) { return Math.round(x); }
     function draw() {
-      var fa = pctOf('freeze_app_percent'), fg = pctOf('freeze_gym_percent');
+      var fa = pctOf('freeze_app_percent');
       var bm = pctOf('resale_buyer_markup_percent'), sd = pctOf('resale_seller_deduction_percent');
       var ap = pctOf('resale_app_percent');
       var fbase = 60;            // 300 ج.م اشتراك في شهر 30 يوم × 6 أيام تجميد
@@ -1588,13 +1586,12 @@
       function bad(v) { return !isFinite(v) || v < 0 || v > 100; }
       var out = {
         freeze_app_percent: 'مثال: اشتراك 300 ج.م في شهر 30 يوم و6 أيام تجميد = 60 ج.م. التطبيق بياخد ' + money(rnd(fbase * fa / 100)) + ' من محفظة الجيم.',
-        freeze_gym_percent: 'نفس المثال: صاحب الجيم بياخد ' + money(rnd(fbase * fg / 100)) + ' كاش من المتدرب، ومفيش رصيد بيتضاف لمحفظته.',
         resale_buyer_markup_percent: 'مثال: بيع بـ 500 ج.م — المشتري بيدفع ' + money(buyer) + '.',
         resale_seller_deduction_percent: 'نفس المثال: البائع بياخد ' + money(seller) + '.',
         resale_app_percent: 'نفس المثال: التطبيق بياخد ' + money(appCharge) + ' من محفظة الجيم؛ الجيم بيمسك ' + money(holds) + ' كاش وبيفضل معاه ' + money(holds - appCharge) + '.'
       };
       var vals = {
-        freeze_app_percent: fa, freeze_gym_percent: fg, resale_buyer_markup_percent: bm,
+        freeze_app_percent: fa, resale_buyer_markup_percent: bm,
         resale_seller_deduction_percent: sd, resale_app_percent: ap
       };
       Object.keys(out).forEach(function (k) {
@@ -1607,9 +1604,9 @@
 
     var frag = document.createDocumentFragment();
     var card = el('div', 'card');
-    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — خمسة أرقام'));
+    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — أربعة أرقام'));
     card.appendChild(el('p', 'muted',
-      'التجميد: التطبيق بياخد نسبته من محفظة الجيم، وصاحب الجيم بياخد نصيبه كاش من المتدرب. ' +
+      'التجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، والتطبيق بياخد نسبته من محفظة الجيم. ' +
       'إعادة البيع: المشتري بيدفع سعر البيع + زيادته، والبائع بياخد سعر البيع − خصمه، والجيم بيمسك الفرق كاش، ' +
       'ونسبة التطبيق بتتحسب على سعر البيع وبتتخصم من محفظة الجيم وقت التأكيد. ' +
       'التقريب: مرة واحدة لكل سطر، نص بعيد عن الصفر.'));
