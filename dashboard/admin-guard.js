@@ -691,7 +691,17 @@
       var addr = em && em.value ? em.value.trim() : '';
       if (!addr) { if (err) err.textContent = 'اكتب بريدك الأول.'; return; }
       if (err) err.textContent = 'بنبعت اللينك…';
-      var r = await sb.auth.resetPasswordForEmail(addr, { redirectTo: location.origin + location.pathname });
+      // اللينك لازم يوصّل على صفحة إعادة التعيين نفسها، مش على اللوحة.
+      var redirectTo = (typeof godgyRecoveryRedirectTo === 'function')
+        ? godgyRecoveryRedirectTo(location.origin, location.pathname)
+        : location.origin + '/godgy/dashboard/reset.html';
+      var r = await sb.auth.resetPasswordForEmail(addr, { redirectTo: redirectTo });
+      // «Failed to fetch» معناها إن الطلب عمره ما وصل للسيرفر (شبكة أو VPN أو
+      // حجب)، مش إن السيرفر رفض. بنحاول مرة تانية، وبعدها بنقولها بالنص
+      // وبنعطي طريق تاني بدل ما نسيب اللي قدام الشاشة واقف.
+      if (r && r.error && /failed to fetch|networkerror|load failed/i.test(r.error.message || '')) {
+        r = await sb.auth.resetPasswordForEmail(addr, { redirectTo: redirectTo });
+      }
       if (err) {
         if (r.error) {
           // 429 = السيرفر رفض يبعت خالص. قبل كده كنا بنقول «اللينك في الطريق»
@@ -700,6 +710,9 @@
           var code = r.error.code || '';
           if (st === 429 || code === 'over_email_send_rate_limit') {
             err.textContent = 'السيرفر رفض يبعت اللينك: تعدّينا حد الرسائل المسموح في الساعة. حاول تاني بعد ساعة.';
+          } else if (/failed to fetch|networkerror|load failed/i.test(r.error.message || '')) {
+            // الطلب ما وصلش للسيرفر خالص.
+            err.textContent = 'الطلب ما وصلش للسيرفر من الشبكة دي (مش رفض من السيرفر). جرّب شبكة تانية أو اقفل الـVPN، أو افتح صفحة إعادة التعيين من هنا: ' + redirectTo;
           } else {
             err.textContent = 'السيرفر رفض يبعت اللينك: ' + (r.error.message || 'سبب غير معروف') + ' — جرّب تاني.';
           }
@@ -1191,8 +1204,7 @@
 
     if (!kindRows.length) {
       list.appendChild(el('p', 'muted',
-        'السيرفر رجّع صفر أنواع خدمة. لو لسه في أنواع على المنصة، دي قراءة فاضية مش قايمة فاضية — ' +
-        'اضغط «حاول تاني» قبل ما تعتبر إن مفيش أنواع.'));
+        'حاول تاني'));
       list.appendChild(btn('حاول تاني', '', function () { go('switches'); }));
     }
     card.appendChild(list);
@@ -1797,9 +1809,9 @@
     card.style.marginInline = 'auto';
     card.appendChild(el('h2', null, 'المخالفات'));
     card.appendChild(el('p', 'muted',
-      'المخالفة بتتسجل لما المتدرب يبقى جوه نطاق الجيم في ميعاد الحجز، ' +
-      'والحجز يفضل من غير تأكيد أو يتلغي. أول مخالفة تحذير، التانية وقف الحجز الجديد، ' +
-      'التالتة قفل الحساب. مفيش غرامة مالية.'));
+      'المخالفة بقت يدوية. القراءة اللي بتقول إن المتدرب كان جوه نطاق الجيم في ميعاده ' +
+      'والحجز لسه مش متأكد بتظهر في «تنبيهات الحضور»، والإدارة هي اللي تقرر: تجاهل، ' +
+      'اتواصل، أو سجّل مخالفة. مفيش تحذير ولا وقف ولا قفل تلقائي، ومفيش غرامة مالية.'));
     if (IS_MAIN !== true) {
       card.appendChild(el('p', 'muted', 'انت داخل كأدمن مساعد: بتشوف المخالفات، والإلغاء والفتح والتصفير للمدير العام بس.'));
     }
@@ -1811,14 +1823,18 @@
     }
     var s = st.data || {};
     var box = el('div');
+    // اللي بيتقرا فعلاً بعد 44: النطاق والدقة والنافذة ووقت الكنس. عدّادات
+    // الوقف والقفل ما بقتش بتتنفذ — بتتعرض كمعلومة بس وبيقال ده صريح.
     box.appendChild(el('p', 'muted',
       'النطاق ' + (s.radius_m == null ? '—' : s.radius_m) + ' متر • ' +
       'دقة القراءة ' + (s.accuracy_max_m == null ? '—' : s.accuracy_max_m) + ' متر • ' +
       'نافذة ' + (s.window_minutes == null ? '—' : s.window_minutes) + ' دقيقة قبل وبعد الميعاد • ' +
-      'الكنس بعد ' + (s.sweep_delay_minutes == null ? '—' : s.sweep_delay_minutes) + ' دقيقة • ' +
-      'وقف بعد ' + (s.suspend_after == null ? '—' : s.suspend_after) + ' • ' +
-      'قفل بعد ' + (s.close_after == null ? '—' : s.close_after) + ' • ' +
-      'خلال ' + (s.window_days == null ? '—' : s.window_days) + ' يوم'));
+      'التنبيه بيتكتب بعد ' + (s.sweep_delay_minutes == null ? '—' : s.sweep_delay_minutes) + ' دقيقة من نهاية الميعاد'));
+    box.appendChild(el('p', 'muted',
+      'الوقف التلقائي بعد ' + (s.suspend_after == null ? '—' : s.suspend_after) + ' مخالفة، ' +
+      'والقفل التلقائي بعد ' + (s.close_after == null ? '—' : s.close_after) + '، ' +
+      'خلال ' + (s.window_days == null ? '—' : s.window_days) + ' يوم: ' +
+      'الأرقام دي متسجلة بس مابقتش بتتنفذ. مفيش قفل أو وقف تلقائي لأي جيم.'));
     // نص الرسالة ده قالب مش رسالة جاهزة: فيه مكانات بين قوسين والسيرفر
     // بيملاها وقت تسجيل المخالفة (شوف violation_settings.owner_message_template
     // واستخدامه في الدالة اللي بتسجل المخالفة). بنعرض القالب + معنى كل مكانة

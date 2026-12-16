@@ -44,6 +44,19 @@ function godgyRecoveryTarget(hash, search, pathname) {
   return 'reset.html' + String(search || '') + String(hash || '');
 }
 
+/** عنوان صفحة إعادة التعيين جنب الصفحة الحالية، على أي هوست. */
+function godgyResetUrl(pathname) {
+  var path = String(pathname || '/');
+  var dir = path.replace(/[^/]*$/, '');
+  if (!dir) dir = '/';
+  return dir + 'reset.html';
+}
+
+/** لينك الإيميل لازم يوصّل على صفحة إعادة التعيين نفسها، مش على اللوحة. */
+function godgyRecoveryRedirectTo(origin, pathname) {
+  return String(origin || '') + godgyResetUrl(pathname);
+}
+
 if (typeof window !== 'undefined' && typeof window.location !== 'undefined') {
   try {
     var target = godgyRecoveryTarget(
@@ -56,5 +69,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     godgyIsRecoveryLink: godgyIsRecoveryLink,
     godgyRecoveryTarget: godgyRecoveryTarget,
+    godgyResetUrl: godgyResetUrl,
+    godgyRecoveryRedirectTo: godgyRecoveryRedirectTo,
   };
 }

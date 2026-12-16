@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const { godgyRecoveryTarget } = require(path.join(here, '..', 'recovery.js'));
+const { godgyRecoveryTarget, godgyRecoveryRedirectTo } = require(path.join(here, '..', 'recovery.js'));
 
 const DASH = '/godgy/dashboard/';
 const RESET = '/godgy/dashboard/reset.html';
@@ -47,6 +47,17 @@ ok('جوجل: code مع state',
 // إحنا في صفحة الاستعادة خلاص: مفيش تحويل تاني (لازم ما يلفّش على نفسه).
 ok('صفحة الاستعادة نفسها',
     godgyRecoveryTarget('#access_token=abc&type=recovery', '', RESET), null);
+
+// لينك الإيميل نفسه: لازم يوصّل على reset.html جنب الصفحة، مش على اللوحة.
+ok('redirect_to من صفحة اللوحة',
+    godgyRecoveryRedirectTo('https://godgy-eg.github.io', '/godgy/dashboard/index.html'),
+    'https://godgy-eg.github.io/godgy/dashboard/reset.html');
+ok('redirect_to من جذر الداشبورد',
+    godgyRecoveryRedirectTo('https://godgy-eg.github.io', '/godgy/dashboard/'),
+    'https://godgy-eg.github.io/godgy/dashboard/reset.html');
+ok('redirect_to محلي',
+    godgyRecoveryRedirectTo('http://localhost:8000', '/dashboard/index.html'),
+    'http://localhost:8000/dashboard/reset.html');
 
 if (failed > 0) {
   console.log(`\n${failed} failed`);
