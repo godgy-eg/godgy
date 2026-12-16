@@ -166,6 +166,24 @@ jobs:
           echo "GODGY_SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
           echo "GODGY_BUILD_TAG=${{ inputs.build_tag }}" >> "$GITHUB_ENV"
 
+      # نسخة الأندرويد الحديثة بس (arm64-v8a): أغلب الموبايلات. الـAPK
+      # العالمي بيشيل كل معمارية فبيطلع ٨٠ ميجا والتنزيل بيبطّأ؛ النسخة دي
+      # بتطلع نص الحجم تقريبًا. بتتبني الأول وبتتنسخ بره مجلد الخرج، لأن
+      # بناء الـAPK العالمي بعدها بيكتب فوق نفس الاسم.
+      - name: Build arm64-v8a APK
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name=1.0.0-b${{ github.run_number }} \
+            --build-number=${GODGY_BUILD_NUMBER} \
+            --dart-define=GODGY_VERSION_CODE=${GODGY_BUILD_NUMBER} \
+            --dart-define=GODGY_BUILD_TAG=${GODGY_BUILD_TAG} \
+            --dart-define=GODGY_BUILD_SHA=${GODGY_SHORT_SHA} \
+            --dart-define=GODGY_SUPABASE_URL=${{ secrets.GODGY_SUPABASE_URL }} \
+            --dart-define=GODGY_SUPABASE_ANON_KEY=${{ secrets.GODGY_SUPABASE_ANON_KEY }}
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/godgy-arm64-v8a.apk"
+          ls -l "$RUNNER_TEMP/godgy-arm64-v8a.apk"
+
       - name: Build APK
         run: |
           flutter build apk --release \
@@ -193,6 +211,12 @@ jobs:
         with:
           name: godgy-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godgy-apk-arm64
+          path: ${{ runner.temp }}/godgy-arm64-v8a.apk
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
@@ -233,4 +257,5 @@ jobs:
           gh release upload "$TAG" \
             app/build/app/outputs/flutter-apk/app-release.apk \
             app/build/app/outputs/bundle/release/app-release.aab \
+            "$RUNNER_TEMP/godgy-arm64-v8a.apk" \
             --clobber
