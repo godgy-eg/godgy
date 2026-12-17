@@ -105,6 +105,9 @@ p.hint{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
    يتلبس. الرقم الكبير بلون الأكسنت، وتحته اسم الرقم بلون النص (مش muted) عشان
    يتقري، وتحته سطر الحركة: أخضر لما الشهر ده أعلى، أحمر لما أقل. */
 .numstrip{display:flex;gap:10px;overflow-x:auto;padding:14px 14px 2px;margin:0;scroll-snap-type:x proximity}
+.numstrip-cards{display:contents}
+.numstrip-row{display:none}
+.numstrip-collapse{display:none}
 .numstrip .stat{flex:1 0 196px;min-width:196px;scroll-snap-align:start;padding:12px 14px}
 .numstrip .stat .n{font-size:23px;font-weight:900;color:var(--accent);line-height:1.3;white-space:nowrap}
 .numstrip .stat .l{color:var(--text);font-size:12.5px;font-weight:800;margin-top:4px;line-height:1.5}
@@ -119,13 +122,27 @@ p.hint{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
 /* على الموبايل الشريط بيتحوّل شبكة كرتين في السطر بدل سطر بيتزحلق: خمسة
    أرقام كلها تبان من غير ما الكارت المقطوع في الحرف يبان مكسور. */
 @media(max-width:760px){
-  .numstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:visible;padding:10px 14px 0;scroll-snap-type:none}
+  .numstrip{display:block;overflow:visible;padding:8px 14px 0;scroll-snap-type:none}
+  .numstrip-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .numstrip .stat{min-width:0;flex:none;padding:10px 12px}
   .numstrip .stat.lead{grid-column:1 / -1;min-width:0}
   .numstrip .stat .n{font-size:20px}
   .numstrip .stat.lead .n{font-size:26px}
   .numstrip .stat .l{font-size:12px}
   .numstrip .stat .d{font-size:10.5px}
+  /* مطوي (الافتراضي): سطر واحد رفيع بخمسة أرقام. مفيش كروت، مفيش سطور حركة،
+     ومفيش «+2» — الخمسة أرقام كلهم ظاهرين، واسم كل رقم تحته في سطرين صغيرين.
+     ارتفاع السطر كله ~52 بكسل، فالشريط ماياكلش الشاشة. */
+  .numstrip.collapsed{padding:6px 12px 7px;border-bottom:1px solid var(--border)}
+  .numstrip.collapsed .numstrip-cards{display:none}
+  .numstrip.collapsed .numstrip-row{display:flex;gap:5px;align-items:flex-start;cursor:pointer;padding:2px 0}
+  .numstrip-row .cv{font-size:9px;color:var(--muted);line-height:1.4;flex:0 0 auto;padding-top:4px}
+  .numstrip-row .cell{flex:1 1 0;min-width:0;text-align:center}
+  .numstrip-row .cn{font-size:15px;font-weight:900;color:var(--accent);line-height:1.2;white-space:nowrap;overflow:hidden}
+  .numstrip-row .cl{font-size:9.5px;font-weight:700;color:var(--muted);line-height:1.35;margin-top:1px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* مفتوح: نفس الخمسة كروت اللي اتوافقوا عليها، وفوقهم زرار صغير يرجع يطوي. */
+  .numstrip.expanded .numstrip-row{display:none}
+  .numstrip.expanded .numstrip-collapse{display:inline-flex;align-items:center;margin:0 0 8px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
 }
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
 th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border);line-height:1.7}
@@ -1714,6 +1731,25 @@ function numDelta(nowN, prevN) {
   ];
 }
 
+/* ---------- فتح وقفل شريط الأرقام ----------
+   الافتراضي مطوي: سطر واحد رفيع بخمسة أرقام. الضغط عليه يفتح الخمسة كروت.
+   الاختيار بيتحفظ في الجلسة (sessionStorage) — بيفضل زي ما هو مع التنقل بين
+   التابات والريفريش، وبيرجع مطوي في جلسة جديدة. على الديسكتوب الكلاسين
+   مالهمش أي تأثير: الخمسة كروت بتظهر دايمًا. */
+const STRIP_KEY = 'godgy.numstrip.expanded';
+function stripExpanded() {
+  try { return sessionStorage.getItem(STRIP_KEY) === '1'; } catch (_) { return false; }
+}
+function setStripExpanded(v) {
+  const host = document.getElementById('numStrip');
+  if (!host) return;
+  host.classList.toggle('collapsed', !v);
+  host.classList.toggle('expanded', v);
+  const row = host.querySelector('.numstrip-row');
+  if (row) row.setAttribute('aria-expanded', v ? 'true' : 'false');
+  try { sessionStorage.setItem(STRIP_KEY, v ? '1' : '0'); } catch (_) {}
+}
+
 async function renderNumbers() {
   const host = document.getElementById('numStrip');
   if (!host) return;
@@ -1747,6 +1783,8 @@ async function renderNumbers() {
 
   host.innerHTML = '';
   if (!d || typeof d !== 'object') {
+    // مفيش أرقام: مفيش صف مطوي ولا كروت — الرسالة لوحدها.
+    host.classList.remove('collapsed', 'expanded');
     host.appendChild(el('p', 'err', why || 'الأرقام مش معروضة.'));
     host.appendChild(btn('جرّب تاني', '', () => renderNumbers()));
     return;
@@ -1759,16 +1797,17 @@ async function renderNumbers() {
   const su = d.subscriptions || {};
   const cm = d.commission;
 
+  const cards = el('div', 'numstrip-cards');
   // المتدربين أول كارت وأكبرهم: مفيش شاشة في اللوحة بتعرض قايمة المتدربين،
   // فالرقم ده هو المكان الوحيد اللي بيشوفهم فيه.
   const traineesCard = numCard(numFmt(tr.total), 'متدربين مسجلين', numDelta(tr.this_month, tr.last_month));
   traineesCard.className = 'stat lead';
-  host.appendChild(traineesCard);
+  cards.appendChild(traineesCard);
 
   // الجيمات: الرقم الكبير هو الظاهر للمتدربين مش عدد الصفوف — القايمة نفسها
   // موجودة في قسم الجيمات، فاللي بيفرق هو اللي المتدرب بيشوفه فعلًا. العلم
   // public جاي من دالة 79 نفسها، فالشريط والقايمة العامة ما يختلفوش.
-  host.appendChild(numCard(numFmt(vi.total), 'جيمات ظاهرة للمتدربين', [
+  cards.appendChild(numCard(numFmt(vi.total), 'جيمات ظاهرة للمتدربين', [
     { text: 'من إجمالي ' + numFmt(gy.total) + ' جيم' },
     { text: 'ظهر الشهر ده +' + numFmt(vi.this_month), cls: (Number(vi.this_month) || 0) > 0 ? 'up' : '' },
     { text: 'اللي فات +' + numFmt(vi.last_month) },
@@ -1776,7 +1815,7 @@ async function renderNumbers() {
 
   // المقارنة بنفس يوم الأسبوع الأسبوع اللي فات (الخادم بيحسبها بتوقيت القاهرة)،
   // مش بنفس يوم الشهر اللي فات. المفتاح القديم لسه موجود للتوافق ومش مستخدم هنا.
-  host.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
+  cards.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
     {
       text: bk.same_weekday_last_week == null
           ? 'مقارنة الأسبوع اللي فات مش متاحة'
@@ -1786,7 +1825,7 @@ async function renderNumbers() {
 
   // الاشتراكات الشغالة اللي خلاصها الشهر ده (بعد التمديد والإيقافات الشخصية)،
   // من الخادم. مش «اتفتحت الشهر ده» — ده مفتاح قديم ومش مستخدم هنا.
-  host.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', [
+  cards.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', [
     {
       text: su.ending_this_month == null
           ? 'عدد اللي خلصان الشهر ده مش متاح'
@@ -1797,13 +1836,45 @@ async function renderNumbers() {
   if (cm) {
     const a = Number(cm.this_month) || 0;
     const b = Number(cm.last_month) || 0;
-    host.appendChild(numCard(numFmt(a) + ' ج.م', 'عمولة الشهر', [
+    cards.appendChild(numCard(numFmt(a) + ' ج.م', 'عمولة الشهر', [
       { text: 'الشهر اللي فات: ' + numFmt(b) + ' ج.م', cls: a > b ? 'up' : a < b ? 'down' : '' },
     ]));
   } else {
     // المساعد مالوش فلوس: السيرفر رجّع null، والكارت بيقول كده — مش صفر.
-    host.appendChild(numCard('—', 'عمولة الشهر', [{ text: 'بتظهر للأدمن العام بس' }]));
+    cards.appendChild(numCard('—', 'عمولة الشهر', [{ text: 'بتظهر للأدمن العام بس' }]));
   }
+
+  // الصف المطوي على الموبايل: خمسة أرقام في سطر واحد رفيع فوق التابات،
+  // والضغط عليه يفتح الخمسة كروت اللي اتوافق عليها. الحالة بتتحفظ للجلسة
+  // (sessionStorage)، والافتراضي مطوي — الشريط ماياكلش نص الشاشة.
+  const row = el('div', 'numstrip-row');
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-label', 'افتح الأرقام');
+  row.tabIndex = 0;
+  const compact = [
+    [numFmt(tr.total), 'متدربين مسجلين'],
+    [numFmt(vi.total), 'جيمات ظاهرة للمتدربين'],
+    [numFmt(bk.total), 'حجوزات النهارده'],
+    [numFmt(su.total), 'اشتراكات شغالة'],
+    [cm ? numFmt(cm.this_month) + ' ج.م' : '—', 'عمولة الشهر'],
+  ];
+  row.appendChild(el('span', 'cv', '▾'));
+  compact.forEach((pair) => {
+    const cell = el('div', 'cell');
+    cell.appendChild(el('div', 'cn', pair[0]));
+    cell.appendChild(el('div', 'cl', pair[1]));
+    row.appendChild(cell);
+  });
+  const openStrip = () => setStripExpanded(true);
+  row.addEventListener('click', openStrip);
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStrip(); }
+  });
+
+  host.appendChild(row);
+  host.appendChild(btn('طيّ', 'numstrip-collapse', () => setStripExpanded(false)));
+  host.appendChild(cards);
+  setStripExpanded(stripExpanded());
 }
 
 function showApp() {

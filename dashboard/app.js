@@ -709,6 +709,25 @@ function numDelta(nowN, prevN) {
   ];
 }
 
+/* ---------- فتح وقفل شريط الأرقام ----------
+   الافتراضي مطوي: سطر واحد رفيع بخمسة أرقام. الضغط عليه يفتح الخمسة كروت.
+   الاختيار بيتحفظ في الجلسة (sessionStorage) — بيفضل زي ما هو مع التنقل بين
+   التابات والريفريش، وبيرجع مطوي في جلسة جديدة. على الديسكتوب الكلاسين
+   مالهمش أي تأثير: الخمسة كروت بتظهر دايمًا. */
+const STRIP_KEY = 'godgy.numstrip.expanded';
+function stripExpanded() {
+  try { return sessionStorage.getItem(STRIP_KEY) === '1'; } catch (_) { return false; }
+}
+function setStripExpanded(v) {
+  const host = document.getElementById('numStrip');
+  if (!host) return;
+  host.classList.toggle('collapsed', !v);
+  host.classList.toggle('expanded', v);
+  const row = host.querySelector('.numstrip-row');
+  if (row) row.setAttribute('aria-expanded', v ? 'true' : 'false');
+  try { sessionStorage.setItem(STRIP_KEY, v ? '1' : '0'); } catch (_) {}
+}
+
 async function renderNumbers() {
   const host = document.getElementById('numStrip');
   if (!host) return;
@@ -742,6 +761,8 @@ async function renderNumbers() {
 
   host.innerHTML = '';
   if (!d || typeof d !== 'object') {
+    // مفيش أرقام: مفيش صف مطوي ولا كروت — الرسالة لوحدها.
+    host.classList.remove('collapsed', 'expanded');
     host.appendChild(el('p', 'err', why || 'الأرقام مش معروضة.'));
     host.appendChild(btn('جرّب تاني', '', () => renderNumbers()));
     return;
@@ -754,16 +775,17 @@ async function renderNumbers() {
   const su = d.subscriptions || {};
   const cm = d.commission;
 
+  const cards = el('div', 'numstrip-cards');
   // المتدربين أول كارت وأكبرهم: مفيش شاشة في اللوحة بتعرض قايمة المتدربين،
   // فالرقم ده هو المكان الوحيد اللي بيشوفهم فيه.
   const traineesCard = numCard(numFmt(tr.total), 'متدربين مسجلين', numDelta(tr.this_month, tr.last_month));
   traineesCard.className = 'stat lead';
-  host.appendChild(traineesCard);
+  cards.appendChild(traineesCard);
 
   // الجيمات: الرقم الكبير هو الظاهر للمتدربين مش عدد الصفوف — القايمة نفسها
   // موجودة في قسم الجيمات، فاللي بيفرق هو اللي المتدرب بيشوفه فعلًا. العلم
   // public جاي من دالة 79 نفسها، فالشريط والقايمة العامة ما يختلفوش.
-  host.appendChild(numCard(numFmt(vi.total), 'جيمات ظاهرة للمتدربين', [
+  cards.appendChild(numCard(numFmt(vi.total), 'جيمات ظاهرة للمتدربين', [
     { text: 'من إجمالي ' + numFmt(gy.total) + ' جيم' },
     { text: 'ظهر الشهر ده +' + numFmt(vi.this_month), cls: (Number(vi.this_month) || 0) > 0 ? 'up' : '' },
     { text: 'اللي فات +' + numFmt(vi.last_month) },
@@ -771,7 +793,7 @@ async function renderNumbers() {
 
   // المقارنة بنفس يوم الأسبوع الأسبوع اللي فات (الخادم بيحسبها بتوقيت القاهرة)،
   // مش بنفس يوم الشهر اللي فات. المفتاح القديم لسه موجود للتوافق ومش مستخدم هنا.
-  host.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
+  cards.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
     {
       text: bk.same_weekday_last_week == null
           ? 'مقارنة الأسبوع اللي فات مش متاحة'
@@ -781,7 +803,7 @@ async function renderNumbers() {
 
   // الاشتراكات الشغالة اللي خلاصها الشهر ده (بعد التمديد والإيقافات الشخصية)،
   // من الخادم. مش «اتفتحت الشهر ده» — ده مفتاح قديم ومش مستخدم هنا.
-  host.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', [
+  cards.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', [
     {
       text: su.ending_this_month == null
           ? 'عدد اللي خلصان الشهر ده مش متاح'
@@ -792,13 +814,45 @@ async function renderNumbers() {
   if (cm) {
     const a = Number(cm.this_month) || 0;
     const b = Number(cm.last_month) || 0;
-    host.appendChild(numCard(numFmt(a) + ' ج.م', 'عمولة الشهر', [
+    cards.appendChild(numCard(numFmt(a) + ' ج.م', 'عمولة الشهر', [
       { text: 'الشهر اللي فات: ' + numFmt(b) + ' ج.م', cls: a > b ? 'up' : a < b ? 'down' : '' },
     ]));
   } else {
     // المساعد مالوش فلوس: السيرفر رجّع null، والكارت بيقول كده — مش صفر.
-    host.appendChild(numCard('—', 'عمولة الشهر', [{ text: 'بتظهر للأدمن العام بس' }]));
+    cards.appendChild(numCard('—', 'عمولة الشهر', [{ text: 'بتظهر للأدمن العام بس' }]));
   }
+
+  // الصف المطوي على الموبايل: خمسة أرقام في سطر واحد رفيع فوق التابات،
+  // والضغط عليه يفتح الخمسة كروت اللي اتوافق عليها. الحالة بتتحفظ للجلسة
+  // (sessionStorage)، والافتراضي مطوي — الشريط ماياكلش نص الشاشة.
+  const row = el('div', 'numstrip-row');
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-label', 'افتح الأرقام');
+  row.tabIndex = 0;
+  const compact = [
+    [numFmt(tr.total), 'متدربين مسجلين'],
+    [numFmt(vi.total), 'جيمات ظاهرة للمتدربين'],
+    [numFmt(bk.total), 'حجوزات النهارده'],
+    [numFmt(su.total), 'اشتراكات شغالة'],
+    [cm ? numFmt(cm.this_month) + ' ج.م' : '—', 'عمولة الشهر'],
+  ];
+  row.appendChild(el('span', 'cv', '▾'));
+  compact.forEach((pair) => {
+    const cell = el('div', 'cell');
+    cell.appendChild(el('div', 'cn', pair[0]));
+    cell.appendChild(el('div', 'cl', pair[1]));
+    row.appendChild(cell);
+  });
+  const openStrip = () => setStripExpanded(true);
+  row.addEventListener('click', openStrip);
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStrip(); }
+  });
+
+  host.appendChild(row);
+  host.appendChild(btn('طيّ', 'numstrip-collapse', () => setStripExpanded(false)));
+  host.appendChild(cards);
+  setStripExpanded(stripExpanded());
 }
 
 function showApp() {
