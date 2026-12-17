@@ -651,7 +651,7 @@ const NUM_DEMO = {
   day: 'demo',
   trainees: { total: 2, this_month: 1, last_month: 0 },
   gyms: { total: 2, this_month: 1, last_month: 0 },
-  visible_gyms: { total: 1, this_month: 0, last_month: 0 },
+  visible_gyms: { total: 1, this_month: 1, last_month: 0 },
   bookings_today: { total: 3, prev_day: 1 },
   subscriptions: { total: 1, this_month: 1, last_month: 0 },
   commission: { this_month: 21, last_month: 4 },
@@ -729,13 +729,20 @@ async function renderNumbers() {
   const su = d.subscriptions || {};
   const cm = d.commission;
 
-  host.appendChild(numCard(numFmt(tr.total), 'متدربين مسجلين', numDelta(tr.this_month, tr.last_month)));
+  // المتدربين أول كارت وأكبرهم: مفيش شاشة في اللوحة بتعرض قايمة المتدربين،
+  // فالرقم ده هو المكان الوحيد اللي بيشوفهم فيه.
+  const traineesCard = numCard(numFmt(tr.total), 'متدربين مسجلين', numDelta(tr.this_month, tr.last_month));
+  traineesCard.className = 'stat lead';
+  host.appendChild(traineesCard);
 
-  host.appendChild(numCard(numFmt(gy.total), 'جيمات', [
-    // الظاهر للمتدربين بنفس قاعدة القايمة العامة (علم public من 79). حركته
-    // الشهرية مش معروضة: الأعلام مالهاش تاريخ، فمفيش «كان ظاهر الشهر اللي فات».
-    { text: 'منهم ' + numFmt(vi.total) + ' ظاهر للمتدربين' },
-  ].concat(numDelta(gy.this_month, gy.last_month))));
+  // الجيمات: الرقم الكبير هو الظاهر للمتدربين مش عدد الصفوف — القايمة نفسها
+  // موجودة في قسم الجيمات، فاللي بيفرق هو اللي المتدرب بيشوفه فعلًا. العلم
+  // public جاي من دالة 79 نفسها، فالشريط والقايمة العامة ما يختلفوش.
+  host.appendChild(numCard(numFmt(vi.total), 'جيمات ظاهرة للمتدربين', [
+    { text: 'من إجمالي ' + numFmt(gy.total) + ' جيم' },
+    { text: 'ظهر الشهر ده +' + numFmt(vi.this_month), cls: (Number(vi.this_month) || 0) > 0 ? 'up' : '' },
+    { text: 'اللي فات +' + numFmt(vi.last_month) },
+  ]));
 
   host.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
     // «قبل شهر» مش «الشهر اللي فات»: الرقم ده يوم واحد (نفس اليوم من الشهر
