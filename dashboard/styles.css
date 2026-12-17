@@ -70,6 +70,28 @@ p.hint{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px}
 .stat .n{font-size:22px;font-weight:900;color:var(--accent)}
 .stat .l{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.6}
+
+/* ===== شريط الأرقام في أول لوحة الإدارة =====
+   خمسة كروت في صف واحد على الديسكتوب، وصف بيتزحلق أفقيًا على الموبايل بدل ما
+   يتلبس. الرقم الكبير بلون الأكسنت، وتحته اسم الرقم بلون النص (مش muted) عشان
+   يتقري، وتحته سطر الحركة: أخضر لما الشهر ده أعلى، أحمر لما أقل. */
+.numstrip{display:flex;gap:10px;overflow-x:auto;padding:14px 14px 2px;margin:0;scroll-snap-type:x proximity}
+.numstrip .stat{flex:1 0 196px;min-width:196px;scroll-snap-align:start;padding:12px 14px}
+.numstrip .stat .n{font-size:23px;font-weight:900;color:var(--accent);line-height:1.3;white-space:nowrap}
+.numstrip .stat .l{color:var(--text);font-size:12.5px;font-weight:800;margin-top:4px;line-height:1.5}
+.numstrip .stat .d{color:var(--muted);font-size:11.5px;font-weight:700;margin-top:2px;line-height:1.6}
+.numstrip .stat .d.up{color:var(--success)}
+.numstrip .stat .d.down{color:var(--danger)}
+.numstrip p.muted,.numstrip p.err{margin:0;padding:4px 2px;font-size:12.5px}
+/* على الموبايل الشريط بيتحوّل شبكة كرتين في السطر بدل سطر بيتزحلق: خمسة
+   أرقام كلها تبان من غير ما الكارت المقطوع في الحرف يبان مكسور. */
+@media(max-width:760px){
+  .numstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:visible;padding:10px 14px 0;scroll-snap-type:none}
+  .numstrip .stat{min-width:0;flex:none;padding:10px 12px}
+  .numstrip .stat .n{font-size:20px}
+  .numstrip .stat .l{font-size:12px}
+  .numstrip .stat .d{font-size:10.5px}
+}
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
 th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border);line-height:1.7}
 th{color:var(--muted);font-size:11.5px;font-weight:700}

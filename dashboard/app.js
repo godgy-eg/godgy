@@ -640,11 +640,131 @@ function startOwner(prof) {
   }, 50);
 }
 
+/* ---------- شريط الأرقام (أول اللوحة) ----------
+   خمسة أرقام: متدربين مسجلين، جيمات (وكام ظاهرة للمتدربين)، حجوزات النهارده،
+   اشتراكات شغالة، وعمولة الشهر. الرقم والحساب كله جاي من دالة واحدة على
+   السيرفر (admin_dashboard_numbers)، واللوحة بترسم اللي رجع زي ما هو.
+   مفيش عدّ هنا: العدّ في المتصفح كان بيقف عند آخر 2000 صف ويعطي رقم أقل من
+   الحقيقة من غير ما يقول.
+   «مقدرناش نقرا» مش «صفر»: لو النداء فشل بنقول كده، ومابنكتبش أصفار. */
+const NUM_DEMO = {
+  day: 'demo',
+  trainees: { total: 2, this_month: 1, last_month: 0 },
+  gyms: { total: 2, this_month: 1, last_month: 0 },
+  visible_gyms: { total: 1, this_month: 0, last_month: 0 },
+  bookings_today: { total: 3, prev_day: 1 },
+  subscriptions: { total: 1, this_month: 1, last_month: 0 },
+  commission: { this_month: 21, last_month: 4 },
+};
+
+// أرقام لاتينية في كل مكان بيشوفه المستخدم (قاعدة أمرو): مفيش ٠١٢ هنا.
+function numFmt(n) {
+  const v = Number(n);
+  return Number.isFinite(v) ? v.toLocaleString('en-US') : '—';
+}
+
+function numCard(value, label, lines) {
+  const c = el('div', 'stat');
+  c.appendChild(el('div', 'n', value));
+  c.appendChild(el('div', 'l', label));
+  (lines || []).forEach((ln) => {
+    const d = el('div', 'd' + (ln.cls ? ' ' + ln.cls : ''), ln.text);
+    c.appendChild(d);
+  });
+  return c;
+}
+
+// سطرين الحركة: الشهر ده والشهر اللي فات، كل واحد في سطره. سطر واحد طويل
+// كان بيتقطع في نص «اللي فات» على الموبايل.
+function numDelta(nowN, prevN) {
+  const a = Number(nowN) || 0;
+  const b = Number(prevN) || 0;
+  const cls = a > b ? 'up' : a < b ? 'down' : '';
+  return [
+    { text: 'الشهر ده +' + numFmt(a), cls },
+    { text: 'اللي فات +' + numFmt(b) },
+  ];
+}
+
+async function renderNumbers() {
+  const host = document.getElementById('numStrip');
+  if (!host) return;
+  host.classList.remove('hidden');
+  host.innerHTML = '';
+  host.appendChild(el('p', 'muted', 'بنقرا الأرقام من السيرفر…'));
+
+  let d = null;
+  let why = '';
+  if (DEMO) {
+    d = NUM_DEMO;
+  } else {
+    try {
+      const { data, error } = await sb.rpc('admin_dashboard_numbers');
+      if (error) {
+        // 404/PGRST202 = الدالة لسه مش على السيرفر. غير كده = النداء نفسه فشل.
+        const missing =
+          error.code === 'PGRST202' || error.status === 404 || error.code === '42883';
+        why = missing
+          ? 'الشريط ده محتاج تحديث على السيرفر — التحديث لسه مااتطبقش، فمفيش أرقام معروضة.'
+          : 'مش قادرين نقرا الأرقام: ' + (error.message || 'سبب غير معروف');
+      } else {
+        d = data;
+      }
+    } catch (e) {
+      why = 'مش قادرين نوصل للسيرفر — الأرقام مش معروضة.';
+    }
+  }
+
+  host.innerHTML = '';
+  if (!d || typeof d !== 'object') {
+    host.appendChild(el('p', 'err', why || 'الأرقام مش معروضة.'));
+    host.appendChild(btn('جرّب تاني', '', () => renderNumbers()));
+    return;
+  }
+
+  const tr = d.trainees || {};
+  const gy = d.gyms || {};
+  const vi = d.visible_gyms || {};
+  const bk = d.bookings_today || {};
+  const su = d.subscriptions || {};
+  const cm = d.commission;
+
+  host.appendChild(numCard(numFmt(tr.total), 'متدربين مسجلين', numDelta(tr.this_month, tr.last_month)));
+
+  host.appendChild(numCard(numFmt(gy.total), 'جيمات', [
+    // الظاهر للمتدربين بنفس قاعدة القايمة العامة (علم public من 79). حركته
+    // الشهرية مش معروضة: الأعلام مالهاش تاريخ، فمفيش «كان ظاهر الشهر اللي فات».
+    { text: 'منهم ' + numFmt(vi.total) + ' ظاهر للمتدربين' },
+  ].concat(numDelta(gy.this_month, gy.last_month))));
+
+  host.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
+    // «قبل شهر» مش «الشهر اللي فات»: الرقم ده يوم واحد (نفس اليوم من الشهر
+    // اللي فات)، ومش مجموع الشهر كله.
+    { text: 'نفس اليوم قبل شهر: ' + numFmt(bk.prev_day) },
+  ]));
+
+  host.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', numDelta(su.this_month, su.last_month)));
+
+  if (cm) {
+    const a = Number(cm.this_month) || 0;
+    const b = Number(cm.last_month) || 0;
+    host.appendChild(numCard(numFmt(a) + ' ج.م', 'عمولة الشهر', [
+      { text: 'الشهر اللي فات: ' + numFmt(b) + ' ج.م', cls: a > b ? 'up' : a < b ? 'down' : '' },
+    ]));
+  } else {
+    // المساعد مالوش فلوس: السيرفر رجّع null، والكارت بيقول كده — مش صفر.
+    host.appendChild(numCard('—', 'عمولة الشهر', [{ text: 'بتظهر للأدمن العام بس' }]));
+  }
+}
+
 function showApp() {
   hideBooting();
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
   if (DEMO) $('#demoBar').classList.remove('hidden');
+  // الشريط بيتقرا مع فتح اللوحة، ومش بيوقف عرض الأقسام: لو اتأخر أو فشل،
+  // الشاشة اللي تحته بتفتح عادي والخطأ بيبان مكانه في الشريط.
+  renderNumbers();
   go('gyms');
 }
 
