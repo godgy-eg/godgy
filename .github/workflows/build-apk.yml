@@ -163,7 +163,13 @@ jobs:
           fi
           echo "versionCode=$CODE (1000 + $COMMITS commits)"
           echo "GODGY_BUILD_NUMBER=$CODE" >> "$GITHUB_ENV"
-          echo "GODGY_SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+          # الكوميت اللي بيتبني هو كوميت godgy-source: الـcheckout بيجيب
+          # المستودع الخاص، فـGITHUB_SHA بتاع المستودع اللي شغّل الـworkflow
+          # مش هو الكود اللي جوّه الـAPK. بنقرا اللي اتشيك أوت فعلًا.
+          SRC_SHA=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
+          echo "GODGY_SOURCE_SHA=$SRC_SHA" >> "$GITHUB_ENV"
+          echo "GODGY_SHORT_SHA=${SRC_SHA:0:7}" >> "$GITHUB_ENV"
+          echo "source commit: $SRC_SHA"
           echo "GODGY_BUILD_TAG=${{ inputs.build_tag }}" >> "$GITHUB_ENV"
 
       # نسخة الأندرويد الحديثة بس (arm64-v8a): أغلب الموبايلات. الـAPK
