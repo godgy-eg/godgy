@@ -146,11 +146,68 @@
     return;
   }
 
-  api('gyms?select=id,name,area,address,phone&id=eq.' + encodeURIComponent(id))
-    .then(function (gyms) {
+  // حالة الجيم من الخادم: سياسة gyms بتخفي الصف كله لو الجيم مش مستوفي
+  // شرط منها، فمفيش طريقة نعرف السبب من الرد نفسه. الدالة دي بترجع الأعلام
+  // وبس، فالصفحة تقول السبب الحقيقي بدل ما تقول لكل حالة «مش متاح».
+  function gymStatus() {
+    return fetch(SB + '/rest/v1/rpc/gym_public_status', {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_gym: id }),
+      cache: 'no-store',
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  gymStatus()
+    .catch(function () { return null; })
+    .then(function (st) {
+      if (st === null) {
+        // الدالة مش موجودة على الخادم أو الشبكة وقعت: بنقول الحقيقة —
+        // إحنا مش عارفين — مش «محتاج موافقة الإدارة».
+        state('⚠️', 'مش قادرين نعرف حالة الجيم دلوقتي',
+          'اللينك صح، بس قراية حالة الجيم فشلت. جرّب تفتح الصفحة تاني بعد شوية.');
+        return;
+      }
+      if (st.found !== true) {
+        state('🔍', 'مفيش جيم بالرقم ده',
+          'اللينك ممكن يكون ناقص أو قديم. خُد اللينك من صاحب الجيم تاني.');
+        return;
+      }
+      if (!st.approved) {
+        state('⏳', 'الجيم لسه مستني موافقة الإدارة',
+          'الصفحة دي بتفتح لما GODGY توافق على الجيم. صاحبه مش محتاج يعمل حاجة — الموافقة بتيجي من الإدارة.');
+        return;
+      }
+      if (!st.enabled) {
+        state('⏸️', 'الجيم متوقف دلوقتي',
+          'الجيم معتمد، بس الإدارة وقفته مؤقتًا. الصفحة هترجع تفتح لوحده أول ما يتشغّل تاني.');
+        return;
+      }
+      if (!st.governorate_enabled) {
+        state('🗺️', 'الخدمة لسه مفتحتش في محافظة الجيم',
+          'GODGY بتفتح المحافظات واحدة واحدة. الجيم معتمد، والصفحة هتفتح أول ما المحافظة تتفتح.');
+        return;
+      }
+      if (!st.has_live_service) {
+        state('📋', 'الجيم ده لسه مفيش عليه خدمات معروضة',
+          'الجيم معتمد وشغال، بس لسه مفيش خدمة منشورة عليه. صاحبه بيضيف الخدمات من شاشة «خدماتي» في تطبيق GODGY، وأول ما تتنشر الصفحة دي هتبان كاملة.');
+        return;
+      }
+      return api('gyms?select=id,name,area,address,phone&id=eq.' + encodeURIComponent(id))
+        .then(function (gyms) {
       var g = gyms && gyms[0];
       if (!g) {
-        state('🚧', 'الجيم ده مش متاح', 'الصفحة دي بتظهر للجيمات المقبولة بس. لو الجيم لسه جديد، صاحبه محتاج موافقة الإدارة الأول.');
+        // الجيم عام حسب الحالة بس الصف ما رجعش: صلاحية أو محافظة اتقفلت
+        // في نفس اللحظة. بنقول الحقيقة مش سبب مخترع.
+        state('⚠️', 'مش قادرين نقرا بيانات الجيم دلوقتي',
+          'حالة الجيم تمام، بس قراية بياناته ما رجعتش. جرّب تفتح الصفحة تاني بعد شوية.');
         return;
       }
       return Promise.all([
@@ -160,9 +217,10 @@
       ]).then(function (res) {
         render(g, res[0] || [], res[1] || [], res[2] || []);
       });
-    })
-    .catch(function (e) {
-      state('⚠️', 'مش قادرين نحمّل بيانات الجيم', 'جرّب تفتح اللينك تاني بعد شوية.');
+        })
+        .catch(function (e) {
+          state('⚠️', 'مش قادرين نحمّل بيانات الجيم', 'جرّب تفتح اللينك تاني بعد شوية.');
+        });
     });
 
   function render(g, services, days, branches) {
