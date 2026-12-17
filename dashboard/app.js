@@ -3972,32 +3972,170 @@ async function gymsView(opts) {
 }
 
 /* ---------- سجل العمليات ----------
-   الشاشة دي كانت زرار مخفي من غير شاشة (كان بيطلع «render is not a function»).
-   بقت تقرا audit_log، اللي بيتكتب من تريجرز على السيرفر — مش من المتصفح — فكل
-   صف هنا حصل فعلاً. */
+   مصدرين، ومصدر واحد منهم هو اللي بيتقري:
+   • audit_logs — الصفوف اللي اتكتبت من audit_row_change / _keyed: فيها
+     old_data و new_data بصيغة jsonb، فالفرق بينهم هو التغيير الحقيقي.
+   • audit_log — الصفوف القديمة اللي log_admin_action كتبها كنص صف واحد.
+     مفيش فيها «قبل»، فبتتعرض كقراءة للصف بعد تنضيفه، من غير أقواس.
+   الشاشة بتقرا الاتنين وبتعرضهم بنفس الشكل، وبتقول أي نوع كل صف. */
+var FIELD_AR = {
+  enabled: 'مفعّل', active: 'نشط', published: 'منشور', price: 'السعر',
+  label: 'الاسم', kind: 'النوع', days: 'الأيام', category: 'الفئة',
+  source: 'المصدر', name: 'الاسم', area: 'المنطقة', governorate: 'المحافظة',
+  approval: 'الموافقة', bookable: 'متاح للحجز', reason: 'السبب', phone: 'التليفون',
+  status: 'الحالة', amount: 'المبلغ', percent: 'النسبة', service_id: 'الخدمة',
+  gym_id: 'الجيم', owner_id: 'صاحب الجيم', created_at: 'تاريخ الإنشاء',
+  updated_at: 'آخر تحديث', slots: 'الفترات', capacity: 'السعة',
+  from_time: 'من', to_time: 'لحد', member_name: 'الاسم', member_phone: 'التليفون',
+  suspension_after: 'الوقف بعد', close_after: 'القفل بعد', window_days: 'نافذة الأيام',
+  radius_m: 'النطاق', accuracy_max_m: 'دقة القراءة', window_minutes: 'النافذة بالدقايق',
+  sweep_delay_minutes: 'تأخير التنبيه', owner_message_template: 'نص الرسالة',
+  message: 'الرسالة', audience: 'الجمهور', title: 'العنوان', details: 'التفاصيل'
+};
+
+function fieldAr(key) {
+  return FIELD_AR[key] || key;
+}
+
+function valueAr(v) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (v === true) return 'نعم';
+  if (v === false) return 'لا';
+  if (typeof v === 'object') {
+    try { return JSON.stringify(v); } catch (e) { return '—'; }
+  }
+  return String(v);
+}
+
+/// الفرق بين صفين: كل عمود اتغير بس. الإضافة كلها «جديد»، والحذف كله «قديم».
+function auditChanges(action, oldData, newData) {
+  var o = oldData && typeof oldData === 'object' ? oldData : {};
+  var n = newData && typeof newData === 'object' ? newData : {};
+  var keys = [];
+  var seen = {};
+  Object.keys(o).concat(Object.keys(n)).forEach(function (k) {
+    if (seen[k]) return;
+    seen[k] = 1;
+    keys.push(k);
+  });
+  var out = [];
+  keys.forEach(function (k) {
+    var ov = o[k];
+    var nv = n[k];
+    var same = JSON.stringify(ov === undefined ? null : ov) ===
+               JSON.stringify(nv === undefined ? null : nv);
+    if (same && action !== 'insert' && action !== 'delete') return;
+    if (action === 'insert' && (nv === undefined || nv === null)) return;
+    if (action === 'delete' && (ov === undefined || ov === null)) return;
+    out.push({ field: k, from: ov, to: nv });
+  });
+  return out;
+}
+
+/// صف Postgres كنص: (a,b,"c,d") — بنفكّه باحترام علامات التنصيص والأقواس،
+/// مش بتقطيع على الفاصلة، عشان ما يطلعش قوس أو حرف زيادة في الأول.
+function parsePgRow(text) {
+  if (typeof text !== 'string') return [];
+  var s = text.trim();
+  if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') s = s.slice(1, -1);
+  var out = [], cur = '', inQ = false, depth = 0;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (inQ) {
+      if (ch === '"') {
+        if (s.charAt(i + 1) === '"') { cur += '"'; i++; } else { inQ = false; }
+      } else { cur += ch; }
+      continue;
+    }
+    if (ch === '"') { inQ = true; continue; }
+    if (ch === '(') { depth++; cur += ch; continue; }
+    if (ch === ')') { depth--; cur += ch; continue; }
+    if (ch === ',' && depth === 0) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(function (v) { return v === '' ? null : v; });
+}
+
+var AUDIT_ACT = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
+
+/// سطور القراءة لصف واحد، جاهزة للعرض. دالة خالصة عشان تتشاف لوحدها.
+function auditLines(action, oldData, newData) {
+  var ch = auditChanges(action, oldData, newData);
+  if (!ch.length) return ['مفيش أعمدة اتغيرت'];
+  return ch.map(function (c) {
+    if (action === 'insert') return fieldAr(c.field) + ': ' + valueAr(c.to);
+    if (action === 'delete') return fieldAr(c.field) + ': ' + valueAr(c.from);
+    return fieldAr(c.field) + ': ' + valueAr(c.from) + ' ← ' + valueAr(c.to);
+  });
+}
+window.auditLines = auditLines;
+window.auditChanges = auditChanges;
+window.parsePgRow = parsePgRow;
+
 async function auditView() {
-  const rows = await q('audit_log', (r) => r.order('created_at', { ascending: false }).limit(300));
   view.appendChild(el('h2', null, 'سجل العمليات'));
   view.appendChild(
-    el('p', 'muted', 'كل تغيير في الجداول المسجلة بيتكتب من السيرفر نفسه، مش من المتصفح. آخر ٣٠٠ حركة.')
+    el('p', 'muted',
+      'كل تغيير في الجداول المسجلة بيتكتب من السيرفر نفسه، مش من المتصفح. ' +
+      'الصفوف الجديدة فيها الأعمدة اللي اتغيرت بس، والقديمة بتتعرض كقراءة للصف.')
   );
-  if (!rows.length) {
+
+  var fresh = [];
+  var legacy = [];
+  try {
+    var r1 = await sb.from('audit_logs')
+      .select('id,user_id,action,table_name,record_id,old_data,new_data,created_at')
+      .order('created_at', { ascending: false }).limit(200);
+    if (!r1.error) fresh = r1.data || [];
+  } catch (e) {}
+  try {
+    var r2 = await sb.from('audit_log')
+      .select('*').order('created_at', { ascending: false }).limit(200);
+    if (!r2.error) legacy = r2.data || [];
+  } catch (e) {}
+
+  var all = [];
+  fresh.forEach(function (r) {
+    all.push({ at: r.created_at, kind: 'diff', row: r });
+  });
+  legacy.forEach(function (r) {
+    all.push({ at: r.created_at, kind: 'text', row: r });
+  });
+  all.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+
+  if (!all.length) {
     view.appendChild(el('p', 'muted', 'مفيش حركات مسجلة لسه.'));
     return;
   }
-  const list = el('div', 'list');
-  const ACT = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
-  rows.forEach((r) => {
-    const act = String(r.action || '');
+
+  var list = el('div', 'list');
+  all.slice(0, 300).forEach(function (entry) {
+    var r = entry.row;
+    var act = String(r.action || '').toLowerCase();
+    var bits = [];
+    if (entry.kind === 'diff') {
+      auditLines(act, r.old_data, r.new_data).forEach(function (line) {
+        bits.push(line);
+      });
+    } else {
+      // audit_log بيخزن الصف كله في summary (مقصوص عند ٦٠٠ حرف).
+      var vals = parsePgRow(r.summary || '');
+      if (vals.length) {
+        bits.push('قيم الصف: ' + vals.map(valueAr).join(' • '));
+      }
+    }
+    var rid = String(r.record_id || '').trim();
+    if (rid && rid !== '-' && rid !== 'null') bits.push('الصف: ' + rid);
+    var actor = String(r.user_id || r.actor || '').trim();
+    bits.push('الحساب: ' + (actor ? actor.slice(0, 8) + '…' : '—'));
+    bits.push('الوقت: ' + stamp(r.created_at));
     list.appendChild(
       item(
-        (r.table_name || '—') + ' — ' + (ACT[act] || act || '—'),
-        'الجدول: ' + (r.table_name || '—') +
-          '\nالصف: ' + String(r.row_id || '—') +
-          '\nالحساب: ' + String(r.actor || '—') +
-          '\nالوقت: ' + stamp(r.created_at) +
-          (r.summary ? '\n' + r.summary : ''),
-        { text: ACT[act] || act || '—', cls: act === 'insert' ? 'ok' : act === 'delete' ? 'no' : 'wait' }
+        (r.table_name || '—') + ' — ' + (AUDIT_ACT[act] || act || '—'),
+        bits.join('\n'),
+        { text: AUDIT_ACT[act] || act || '—',
+          cls: act === 'insert' ? 'ok' : act === 'delete' ? 'no' : 'wait' }
       )
     );
   });
