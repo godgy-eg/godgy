@@ -1707,8 +1707,10 @@ async function renderNumbers() {
       const { data, error } = await sb.rpc('admin_dashboard_numbers');
       if (error) {
         // 404/PGRST202 = الدالة لسه مش على السيرفر. غير كده = النداء نفسه فشل.
-        const missing =
-          error.code === 'PGRST202' || error.status === 404 || error.code === '42883';
+        // الكود بيوصل في error.body.code (المكتبة الصغيرة بتحط رمز الحالة في
+        // error.status والجسم في error.body)، فبنقرا الاتنين.
+        const code = error.code || (error.body && error.body.code) || '';
+        const missing = code === 'PGRST202' || code === '42883' || error.status === 404;
         why = missing
           ? 'الشريط ده محتاج تحديث على السيرفر — التحديث لسه مااتطبقش، فمفيش أرقام معروضة.'
           : 'مش قادرين نقرا الأرقام: ' + (error.message || 'سبب غير معروف');
