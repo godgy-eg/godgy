@@ -1680,8 +1680,8 @@ const NUM_DEMO = {
   trainees: { total: 2, this_month: 1, last_month: 0 },
   gyms: { total: 2, this_month: 1, last_month: 0 },
   visible_gyms: { total: 1, this_month: 1, last_month: 0 },
-  bookings_today: { total: 3, prev_day: 1 },
-  subscriptions: { total: 1, this_month: 1, last_month: 0 },
+  bookings_today: { total: 3, prev_day: 1, same_weekday_last_week: 2 },
+  subscriptions: { total: 1, this_month: 1, last_month: 0, ending_this_month: 1 },
   commission: { this_month: 21, last_month: 4 },
 };
 
@@ -1774,13 +1774,25 @@ async function renderNumbers() {
     { text: 'اللي فات +' + numFmt(vi.last_month) },
   ]));
 
+  // المقارنة بنفس يوم الأسبوع الأسبوع اللي فات (الخادم بيحسبها بتوقيت القاهرة)،
+  // مش بنفس يوم الشهر اللي فات. المفتاح القديم لسه موجود للتوافق ومش مستخدم هنا.
   host.appendChild(numCard(numFmt(bk.total), 'حجوزات النهارده', [
-    // «قبل شهر» مش «الشهر اللي فات»: الرقم ده يوم واحد (نفس اليوم من الشهر
-    // اللي فات)، ومش مجموع الشهر كله.
-    { text: 'نفس اليوم قبل شهر: ' + numFmt(bk.prev_day) },
+    {
+      text: bk.same_weekday_last_week == null
+          ? 'مقارنة الأسبوع اللي فات مش متاحة'
+          : 'نفس اليوم من الأسبوع اللي فات: ' + numFmt(bk.same_weekday_last_week),
+    },
   ]));
 
-  host.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', numDelta(su.this_month, su.last_month)));
+  // الاشتراكات الشغالة اللي خلاصها الشهر ده (بعد التمديد والإيقافات الشخصية)،
+  // من الخادم. مش «اتفتحت الشهر ده» — ده مفتاح قديم ومش مستخدم هنا.
+  host.appendChild(numCard(numFmt(su.total), 'اشتراكات شغالة', [
+    {
+      text: su.ending_this_month == null
+          ? 'عدد اللي خلصان الشهر ده مش متاح'
+          : 'منهم ' + numFmt(su.ending_this_month) + ' خلصان الشهر ده',
+    },
+  ]));
 
   if (cm) {
     const a = Number(cm.this_month) || 0;
