@@ -1252,7 +1252,30 @@ function demoClient() {
       signUp: async () => ({ data: { session: null } }),
     },
     from: wrap,
-    rpc: () => Promise.resolve({ error: null }),
+    rpc: (fn, args) => {
+      // المعاينة بتجاوب على حالة ظهور الجيم من صفوفها التجريبية عشان الشاشة
+      // تبان زي الحقيقة. ده كود معاينة بس — اللوحة الحقيقية بتسأل السيرفر.
+      if (fn === 'gym_public_status') {
+        const id = args && args.p_gym;
+        const g = (DEMO_DATA.gyms || []).find((x) => String(x.id) === String(id));
+        const svc = (DEMO_DATA.services || []).filter((x) => g && x.gym_id === g.id);
+        const approved = !!(g && g.approval === 'approved');
+        const enabled = !!(g && g.enabled);
+        const hasLive = svc.length > 0;
+        return Promise.resolve({
+          data: {
+            found: !!g,
+            approved,
+            enabled,
+            governorate_enabled: true,
+            has_live_service: hasLive,
+            public: approved && enabled && hasLive,
+          },
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: new Error('الدالة ' + fn + ' مش موجودة في المعاينة') });
+    },
   };
 }
 if (DEMO) sb = demoClient();
@@ -4369,11 +4392,12 @@ async function freesaleView(opts) {
 /* ---------- جيم واحد: التحرير + الفروع + الفريق + الخدمات ---------- */
 // صفحة الجيم: الخدمات والفروع والموظفين وأيام الخدمة
 /* ---------- ظهور الجيم للمتدربين ----------
-   القاعدة الحقيقية اللي السيرفر بيفلتر بيها هي سياسة RLS اسمها public_gyms على
-   جدول gyms: approval='approved' و enabled، والمحافظة مفتوحة (أو الجيم من غير
-   محافظة). اللوحة كانت بتقول «ظاهر في التطبيق» على الموافقة والتفعيل بس، فجيم
-   في محافظة مقفولة كان بيوصف بأنه ظاهر وهو مش موجود في كتالوج المتدربين خالص.
-   الدالة دي بترجّع نفس الحكم بالسطور اللي المتدرب بيشوفها فعلاً. */
+   الحكم بييجي من السيرفر نفسه: gym_public_status (migration 79) هي نسخة حرفية
+   من سياسة public_gyms، وفيها شرط «فيه خدمة منشورة». اللوحة كانت بتحسب الحكم
+   لوحدها من الموافقة والتفعيل والمحافظة، فجيم من غير أي خدمة منشورة كان بيوصف
+   بأنه «ظاهر في التطبيق» وهو مش في كتالوج المتدربين خالص.
+   مفيش إعادة حساب للقاعدة هنا: بنقرا الأعلام اللي رجعت وبنترجمها لكلام.
+   النتيجة بتتخزن للجلسة عشان الصفحة الواحدة ما تسألش عن نفس الجيم مرتين. */
 async function govEnabledMap() {
   const rows = await q('governorates');
   const m = {};
@@ -4381,25 +4405,71 @@ async function govEnabledMap() {
   return m;
 }
 
-function gymVisibility(g, govs) {
-  if (!g) return { visible: false, why: 'الجيم مش موجود.', short: 'الجيم مش موجود' };
-  if (g.approval !== 'approved') {
+const VIS_CACHE = new Map();
+
+async function gymVisibility(g) {
+  if (!g || !g.id) {
+    return { visible: false, unknown: false, why: 'الجيم مش موجود.', short: 'الجيم مش موجود' };
+  }
+  const key = String(g.id);
+  if (VIS_CACHE.has(key)) return VIS_CACHE.get(key);
+  let flags = null;
+  try {
+    const { data, error } = await sb.rpc('gym_public_status', { p_gym: key });
+    if (error) throw error;
+    flags = data && typeof data === 'object' ? data : null;
+  } catch (e) {
+    flags = null;
+  }
+  const out = gymVisibilityWords(g, flags);
+  VIS_CACHE.set(key, out);
+  return out;
+}
+
+// ترجمة أعلام السيرفر لكلام. الترتيب: أول شرط ناقص هو اللي بيتقال، لأنه أول
+// حاجة تتصلح. ولو كل الشروط تمام والسيرفر لسه بيقول مش عام، بنقول كده من غير
+// ما نخترع سبب.
+function gymVisibilityWords(g, f) {
+  if (!f) {
+    // النداء نفسه فشل: ممنوع نقول «ظاهر» من غير دليل.
     return {
       visible: false,
-      why: g.approval === 'rejected' ? 'مرفوض — مش ظاهر للمتدربين' : 'مستني موافقة — مش ظاهر للمتدربين',
-      short: g.approval === 'rejected' ? 'الجيم مرفوض' : 'الجيم مستني موافقة',
+      unknown: true,
+      why: 'مش قادرين نتأكد إن الجيم ظاهر — قراءة حالته من السيرفر فشلت',
+      short: 'مش قادرين نتأكد',
     };
   }
-  if (!g.enabled) return { visible: false, why: 'مقبول بس موقوف — مش ظاهر للمتدربين', short: 'الجيم موقوف' };
+  if (f.found !== true) {
+    // الجيم موجود عندنا ومش موجود في الدالة: تناقض في البيانات، وبنقوله.
+    return {
+      visible: false,
+      unknown: true,
+      why: 'مش قادرين نتأكد إن الجيم ظاهر — السيرفر مرجّعش الجيم',
+      short: 'مش قادرين نتأكد',
+    };
+  }
+  if (f.public === true) return { visible: true, unknown: false, why: 'ظاهر في التطبيق', short: '' };
   const gov = (g.governorate || '').trim();
-  if (!gov) return { visible: true, why: 'ظاهر في التطبيق', short: '' };
-  if (!(gov in govs)) {
-    return { visible: false, gov, why: 'مش ظاهر للمتدربين — محافظة «' + gov + '» مش في قايمة المحافظات', short: 'محافظة «' + gov + '» مش في القايمة' };
+  if (!f.approved) {
+    return g.approval === 'rejected'
+      ? { visible: false, unknown: false, why: 'مش ظاهر: الطلب مرفوض', short: 'الطلب مرفوض' }
+      : { visible: false, unknown: false, why: 'مش ظاهر: لسه مستني موافقة', short: 'مستني موافقة' };
   }
-  if (!govs[gov]) {
-    return { visible: false, gov, why: 'مش ظاهر للمتدربين — محافظة «' + gov + '» مقفولة', short: 'محافظة «' + gov + '» مقفولة' };
+  if (!f.enabled) {
+    return { visible: false, unknown: false, why: 'مش ظاهر: الجيم متوقف', short: 'الجيم متوقف' };
   }
-  return { visible: true, gov, why: 'ظاهر في التطبيق', short: '' };
+  if (!f.governorate_enabled) {
+    return {
+      visible: false,
+      unknown: false,
+      why: 'مش ظاهر: محافظة «' + (gov || '؟') + '» مقفولة',
+      short: 'المحافظة مقفولة',
+    };
+  }
+  if (!f.has_live_service) {
+    return { visible: false, unknown: false, why: 'مش ظاهر: مفيش خدمات لسه', short: 'مفيش خدمات لسه' };
+  }
+  return { visible: false, unknown: false, why: 'مش ظاهر للمتدربين', short: 'مش ظاهر' };
 }
 
 /* ---------- حالة نشر الخدمة ----------
@@ -4468,17 +4538,20 @@ async function gymView(opts) {
   const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
 
   const govs = await govEnabledMap();
-  const vis = gymVisibility(gym, govs);
+  const vis = await gymVisibility(gym);
   const pageUrl = 'https://godgy-eg.github.io/godgy/dashboard/gym.html?id=' + encodeURIComponent(gym.id);
   // الصفحة العامة (gym.html) بتقرا بمفتاح anon من غير جلسة، فبتخضع لنفس سياسة
   // public_gyms: جيم في محافظة مقفولة بيرجع صفر صفوف والصفحة بتقول «مش متاح».
   const pageLive = vis.visible;
+  // لو مقدرناش نتأكد، الأزرار بتفضل موجودة (اللينك نفسه مش مؤذي)، والكلام
+  // بيقول إننا مش عارفين — بدل ما ننفي أو نأكد من غير دليل.
+  const pageLinkable = vis.visible || !!vis.unknown;
   // الاسم سطر لوحده، والأزرار في صف تحته: الاسم عنوان الصفحة، مش لافتة على زرار.
   view.appendChild(el('h2', null, gym.name));
   const head = el('div', 'row');
   head.style.margin = '0 0 6px';
   head.style.alignItems = 'center';
-  if (pageLive) {
+  if (pageLinkable) {
     const openBtn = btn('افتح صفحة الجيم', 'primary', async () => {
       window.open(pageUrl, '_blank', 'noopener');
     });
@@ -4501,7 +4574,9 @@ async function gymView(opts) {
   view.appendChild(
     el('p', 'muted', pageLive
       ? 'صفحة الجيم العامة شغالة وبتفتح من غير تسجيل دخول — أي حد عنده اللينك يشوف بيانات الجيم.'
-      : 'مفيش صفحة عامة هتفتح للجيم ده دلوقتي — ' + vis.why + '.')
+      : vis.unknown
+        ? 'مش قادرين نتأكد إن صفحة الجيم العامة شغالة دلوقتي — اللينك تحت، ولو فتح ومفيش بيانات يبقى الجيم مش ظاهر.'
+        : 'مفيش صفحة عامة هتفتح للجيم ده دلوقتي — ' + vis.why + '.')
   );
   view.appendChild(
     el(
@@ -4826,7 +4901,8 @@ async function gymsView(opts) {
   } catch (e) {
     iAmAdmin = false;
   }
-  const govs = await govEnabledMap();
+  // مفيش قراءة لخريطة المحافظات هنا: حالة الظهور بقت من gym_public_status
+  // نفسها، فمفيش نسخة تانية من القاعدة في المتصفح.
   const branches = await q('branches');
   const services = await q('services');
   let owners = [];
@@ -4890,6 +4966,14 @@ async function gymsView(opts) {
   } catch (e) {
     repsByGym = {};
   }
+  // حالة الظهور لكل جيم من السيرفر نفسه (gym_public_status): نداء واحد لكل
+  // جيم في الصفحة، والنتيجة بتتخزن في gymVisibility. بتستخدمها القايمة
+  // وطابور الموافقة، فالرقم والحكم ما يختلفوش بينهم.
+  const visByGym = new Map();
+  await Promise.all(
+    (rows || []).map(async (g) => { visByGym.set(g.id, await gymVisibility(g)); })
+  );
+
   // طابور الموافقة: الجيمات اللي مستنية قرار
   const pending = gyms.filter((g) => (g.approval || 'pending') === 'pending');
   if (!onlyOwner && pending.length) {
@@ -4936,7 +5020,7 @@ async function gymsView(opts) {
       svBox.style.marginTop = '8px';
       svBox.appendChild(el('div', 's', 'الخدمات اللي اختارها (' + mine.length + '):'));
       if (!mine.length) svBox.appendChild(el('div', 's', 'ما اختارش خدمات لسه.'));
-      const pvis = gymVisibility(g, govs);
+      const pvis = visByGym.get(g.id) || { visible: false, unknown: true, why: 'مش قادرين نتأكد', short: 'مش قادرين نتأكد' };
       const discMap = new Map(
         await Promise.all(mine.map(async (sv) => [sv.id, await serviceDiscoverable(sv.id)]))
       );
@@ -5097,7 +5181,7 @@ async function gymsView(opts) {
           '\nانضم في: ' + stamp(g.created_at) +
           ' • بلاغات: ' + ((repsByGym[g.id] && repsByGym[g.id].open) || 0) +
           (repsByGym[g.id] && repsByGym[g.id].open ? ' مفتوحة من ' + repsByGym[g.id].total : '') +
-          '\n' + gymVisibility(g, govs).why,
+          '\n' + ((visByGym.get(g.id) || {}).why || ''),
         { text: approvalAr(ap), cls: approvalCls(ap) },
         acts
       )
