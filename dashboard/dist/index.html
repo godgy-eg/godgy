@@ -4970,14 +4970,20 @@ function fieldAr(key) {
   return FIELD_AR[key] || key;
 }
 
+/// القيمة معزولة باتجاهها: FSI/PDI حوالين القيمة عشان القيمة اللاتينية
+/// (زي old_kind) ما تقلبش مكان النقطتين وتطلع «النوع: old_kind:».
+function isolate(v) {
+  return '\u2068' + v + '\u2069';
+}
+
 function valueAr(v) {
   if (v === null || v === undefined || v === '') return '—';
   if (v === true) return 'نعم';
   if (v === false) return 'لا';
   if (typeof v === 'object') {
-    try { return JSON.stringify(v); } catch (e) { return '—'; }
+    try { return isolate(JSON.stringify(v)); } catch (e) { return '—'; }
   }
-  return String(v);
+  return isolate(String(v));
 }
 
 /// الفرق بين صفين: كل عمود اتغير بس. الإضافة كلها «جديد»، والحذف كله «قديم».
@@ -5033,6 +5039,7 @@ function parsePgRow(text) {
 var AUDIT_ACT = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
 
 /// سطور القراءة لصف واحد، جاهزة للعرض. دالة خالصة عشان تتشاف لوحدها.
+/// كل سطر: تسمية عربية + قيمة. اسم العمود ما بيظهرش مكان قيمة أبدًا.
 function auditLines(action, oldData, newData) {
   var ch = auditChanges(action, oldData, newData);
   if (!ch.length) return ['مفيش أعمدة اتغيرت'];
@@ -5042,6 +5049,21 @@ function auditLines(action, oldData, newData) {
     return fieldAr(c.field) + ': ' + valueAr(c.from) + ' ← ' + valueAr(c.to);
   });
 }
+
+/// هل قيمة الصف (record_id) مكررة في سطر معروض أصلًا؟ على
+/// service_switches المفتاح هو kind، فطباعة الاتنين ضجة.
+function auditRowIdIsShown(rid, action, oldData, newData) {
+  var key = String(rid || '').trim();
+  if (!key || key === '-' || key === 'null') return true;
+  var ch = auditChanges(action, oldData, newData);
+  for (var i = 0; i < ch.length; i++) {
+    var v = action === 'delete' ? ch[i].from : ch[i].to;
+    if (v === undefined || v === null) v = ch[i].from;
+    if (String(v) === key) return true;
+  }
+  return false;
+}
+window.auditRowIdIsShown = auditRowIdIsShown;
 window.auditLines = auditLines;
 window.auditChanges = auditChanges;
 window.parsePgRow = parsePgRow;
@@ -5099,7 +5121,13 @@ async function auditView() {
       }
     }
     var rid = String(r.record_id || '').trim();
-    if (rid && rid !== '-' && rid !== 'null') bits.push('الصف: ' + rid);
+    if (entry.kind === 'diff') {
+      if (!auditRowIdIsShown(rid, act, r.old_data, r.new_data)) {
+        bits.push('الصف: ' + isolate(rid));
+      }
+    } else if (rid && rid !== '-' && rid !== 'null') {
+      bits.push('الصف: ' + isolate(rid));
+    }
     var actor = String(r.user_id || r.actor || '').trim();
     bits.push('الحساب: ' + (actor ? actor.slice(0, 8) + '…' : '—'));
     bits.push('الوقت: ' + stamp(r.created_at));
