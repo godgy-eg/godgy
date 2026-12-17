@@ -1461,7 +1461,7 @@ function startRecovery(msg) {
     var p1 = document.getElementById('recPw1').value;
     var p2 = document.getElementById('recPw2').value;
     var m = document.getElementById('recMsg');
-    if (p1.length < 8) { m.textContent = 'كلمة السر ٨ حروف على الأقل.'; return; }
+    if (p1.length < 8) { m.textContent = 'كلمة السر 8 حروف على الأقل.'; return; }
     if (p1 !== p2) { m.textContent = 'التأكيد مش مطابق.'; return; }
     var ses = await sb.auth.getSession();
     if (!ses || !ses.data || !ses.data.session) {
