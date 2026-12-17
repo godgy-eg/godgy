@@ -3203,6 +3203,8 @@ async function opsView() {
   const maint = await q('maintenance_reports', (r) => r.order('created_at', { ascending: false }));
   view.appendChild(el('h2', null, 'محظورين وصيانة'));
   view.appendChild(el('p', 'muted', 'الحظر والصيانة بيتبعتوا من التطبيق، وهنا بيتشافوا وبيتغير حالتهم.'));
+  // نطاق الحظر: سطر واحد صريح، لأن الشاشة كانت بتوحي بحظر عام.
+  view.appendChild(el('p', 'muted', 'الحظر على الجيم ده بس — المحظور مايحجزش ومايعملش اشتراك هنا، ويقدر يحجز ويشترك في أي جيم تاني.'));
 
   const bList = el('div', 'list');
   banned.forEach((b) => {
