@@ -68,7 +68,7 @@
 
   <div class="card">
     <p><strong>التطبيق:</strong> GODGY — تطبيق حجز الجيمات.</p>
-    <p class="muted"><strong>المطوّر:</strong> عمرو المرصفاوي (مطوّر فرد)<br>لأي حاجة تخص بياناتك: <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
+    <p class="muted"><strong>المطوّر:</strong> عمرو المرصفاوي (مطوّر فرد)<br>لأي حاجة تخص بياناتك: <a href="mailto:godgy.app@gmail.com">godgy.app@gmail.com</a></p>
     <p class="muted">الصفحة دي لطلب حذف حسابك وبياناتك من GODGY، من غير ما تحتاج التطبيق على الموبايل.</p>
   </div>
 
@@ -102,7 +102,7 @@
       <textarea id="reason" rows="3" placeholder="مثال: مش محتاج الحساب"></textarea>
       <button type="submit">اطلب حذف الحساب</button>
     </form>
-    <p class="muted" id="hint">الإيميل: <b>godgyeg@gmail.com</b> — تقدر تنسخه من هنا لو الزرار مفتحش. ابعت عليه الإيميل المسجل في GODGY.</p>
+    <p class="muted" id="hint">الإيميل: <b>godgy.app@gmail.com</b> — تقدر تنسخه من هنا لو الزرار مفتحش. ابعت عليه الإيميل المسجل في GODGY.</p>
   </div>
 
   <h2>بدائل أسرع</h2>
@@ -111,7 +111,7 @@
     <p class="muted">لو عندك سؤال عن بياناتك قبل الحذف، ابعت على نفس الإيميل وفريق الدعم هيرد عليك.</p>
   </div>
   <footer>
-    <p>GODGY · كل الحقوق محفوظة ٢٠٢٦ · <a href="mailto:godgyeg@gmail.com">godgyeg@gmail.com</a></p>
+    <p>GODGY · كل الحقوق محفوظة ٢٠٢٦ · <a href="mailto:godgy.app@gmail.com">godgy.app@gmail.com</a></p>
   </footer>
 </main>
 <script>
@@ -121,8 +121,8 @@
     var reason = document.getElementById('reason').value.trim();
     var subject = 'طلب حذف حساب GODGY - ' + email;
     var body = 'أطلب حذف حسابي وبياناتي من تطبيق GODGY.\n\nالإيميل المسجل: ' + email + (reason ? '\nالسبب: ' + reason : '') + '\n';
-    window.location.href = 'mailto:godgyeg@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-    document.getElementById('hint').textContent = 'لو برنامج البريد مفتحش، ابعت الرسالة بنفسك على godgyeg@gmail.com واكتب فيها الإيميل: ' + email;
+    window.location.href = 'mailto:godgy.app@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    document.getElementById('hint').textContent = 'لو برنامج البريد مفتحش، ابعت الرسالة بنفسك على godgy.app@gmail.com واكتب فيها الإيميل: ' + email;
   });
 </script>
 </body>
