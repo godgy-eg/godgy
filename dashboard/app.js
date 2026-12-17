@@ -474,7 +474,7 @@ function startRecovery(msg) {
   card.innerHTML =
     '<h2>كلمة سر جديدة</h2>' +
     '<p class="muted">اكتب كلمة السر الجديدة مرتين. بعد الحفظ هنسجّل خروجك وتدخل بيها.</p>' +
-    '<label>كلمة السر الجديدة (٨ حروف على الأقل)<input type="password" id="recPw1" autocomplete="new-password"></label>' +
+    '<label>كلمة السر الجديدة (8 حروف على الأقل)<input type="password" id="recPw1" autocomplete="new-password"></label>' +
     '<label>تأكيد كلمة السر<input type="password" id="recPw2" autocomplete="new-password"></label>' +
     '<p id="recMsg" class="muted">' + (msg || '') + '</p>' +
     '<button class="primary" id="recSave">احفظ كلمة السر</button>';

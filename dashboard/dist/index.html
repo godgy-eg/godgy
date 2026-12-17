@@ -1447,7 +1447,7 @@ function startRecovery(msg) {
   card.innerHTML =
     '<h2>كلمة سر جديدة</h2>' +
     '<p class="muted">اكتب كلمة السر الجديدة مرتين. بعد الحفظ هنسجّل خروجك وتدخل بيها.</p>' +
-    '<label>كلمة السر الجديدة (٨ حروف على الأقل)<input type="password" id="recPw1" autocomplete="new-password"></label>' +
+    '<label>كلمة السر الجديدة (8 حروف على الأقل)<input type="password" id="recPw1" autocomplete="new-password"></label>' +
     '<label>تأكيد كلمة السر<input type="password" id="recPw2" autocomplete="new-password"></label>' +
     '<p id="recMsg" class="muted">' + (msg || '') + '</p>' +
     '<button class="primary" id="recSave">احفظ كلمة السر</button>';
@@ -6710,7 +6710,7 @@ async function areasView() {
 
     var card = el('div', 'card');
     var fOld = field('كلمة السر الحالية', '', 'password');
-    var fNew = field('كلمة السر الجديدة (٨ حروف على الأقل)', '', 'password');
+    var fNew = field('كلمة السر الجديدة (8 حروف على الأقل)', '', 'password');
     var fNew2 = field('تأكيد كلمة السر الجديدة', '', 'password');
     card.appendChild(fOld);
     card.appendChild(fNew);
@@ -6720,7 +6720,7 @@ async function areasView() {
         var oldPw = fOld.input.value;
         var newPw = fNew.input.value;
         if (!oldPw) { toast('اكتب كلمة السر الحالية.', true); return; }
-        if (newPw.length < 8) { toast('كلمة السر الجديدة ٨ حروف على الأقل.', true); return; }
+        if (newPw.length < 8) { toast('كلمة السر الجديدة 8 حروف على الأقل.', true); return; }
         if (newPw !== fNew2.input.value) { toast('التأكيد مش مطابق.', true); return; }
         var check = await sb.auth.signInWithPassword({ email: email, password: oldPw });
         if (check.error) { toast('كلمة السر الحالية غلط — مفيش تغيير.', true); return; }
