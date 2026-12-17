@@ -659,3 +659,33 @@ button.small:hover { background: var(--accent-soft); }
   font-size: 12.5px;
   white-space: nowrap;
 }
+
+/* ===== عين كلمة السر (2026-12-17) =====
+   الزرار جوه الخانة ومطلق من فوقها، فظهوره مابيغيّرش ارتفاع الخانة ولا بيحرّك
+   اللي جنبها. مساحة العين بتتاخد من padding، والكلام في RTL بيبدأ من اليمين
+   فالعين على الشمال (inline-end) ومابتغطّيش حرف. */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap > input { padding-inline-end: 44px; }
+.pw-eye {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  line-height: 0;
+}
+.pw-eye:hover { color: var(--text); background: var(--surface3); }
+.pw-eye:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.pw-eye svg { width: 18px; height: 18px; }
+.pw-eye .pw-slash { display: none; }
+.pw-eye.on { color: var(--accent); }
+.pw-eye.on .pw-slash { display: block; }

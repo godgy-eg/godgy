@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="styles.css" />
 <script src="supabase-js.min.js"></script>
 <script src="config.js"></script>
+<!-- قبل أي حاجة: لينك استعادة كلمة السر بيتحوّل على reset.html قبل
+     ما اللوحة تعمل جلسة. الشرح جوه الملف نفسه -->
 <script src="recovery.js"></script>
 <script>
   // تسجيل الـ service worker عشان اللوحة تتثبت على الشاشة الرئيسية وتفتح
@@ -102,6 +104,7 @@
     <div class="navgroup-h">الجيمات والمناطق</div>
     <div class="navgrid">
       <button class="nav" data-view="gyms"><svg class="ic" aria-hidden="true"><use href="#i-gym"/></svg>الجيمات</button>
+      <button class="nav" data-view="gympoints"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>طلبات مكان الجيم</button>
       <button class="nav" data-view="governorates"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>المحافظات</button>
       <button class="nav" data-view="areas"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>المناطق</button>
       <button class="nav" data-view="password"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>كلمة السر</button>
@@ -114,6 +117,7 @@
       <button class="nav" data-view="bookings"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>الحجوزات</button>
       <button class="nav" data-view="wallets"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg>المحافظ</button>
       <button class="nav" data-view="payments"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg>الإيصالات</button>
+      <button class="nav" data-view="presence"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>احتيال محتمل</button>
       <button class="nav" data-view="violations"><svg class="ic" aria-hidden="true"><use href="#i-ban"/></svg>المخالفات</button>
       <button class="nav" data-view="commission"><svg class="ic" aria-hidden="true"><use href="#i-percent"/></svg>العمولات</button>
     </div>

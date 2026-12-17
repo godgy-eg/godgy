@@ -689,6 +689,36 @@ button.small:hover { background: var(--accent-soft); }
   white-space: nowrap;
 }
 
+/* ===== عين كلمة السر (2026-12-17) =====
+   الزرار جوه الخانة ومطلق من فوقها، فظهوره مابيغيّرش ارتفاع الخانة ولا بيحرّك
+   اللي جنبها. مساحة العين بتتاخد من padding، والكلام في RTL بيبدأ من اليمين
+   فالعين على الشمال (inline-end) ومابتغطّيش حرف. */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap > input { padding-inline-end: 44px; }
+.pw-eye {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  line-height: 0;
+}
+.pw-eye:hover { color: var(--text); background: var(--surface3); }
+.pw-eye:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.pw-eye svg { width: 18px; height: 18px; }
+.pw-eye .pw-slash { display: none; }
+.pw-eye.on { color: var(--accent); }
+.pw-eye.on .pw-slash { display: block; }
+
 </style>
 <script src="supabase-js.min.js"></script>
 <script>
@@ -699,6 +729,8 @@ window.GODGY_SUPABASE = {
 };
 
 </script>
+<!-- قبل أي حاجة: لينك استعادة كلمة السر بيتحوّل على reset.html قبل
+     ما اللوحة تعمل جلسة. الشرح جوه الملف نفسه -->
 <script>
 /* ============================================================================
    لينك استعادة كلمة السر: صفحة اللوحة مش مكانها.
@@ -861,6 +893,7 @@ if (typeof module !== 'undefined' && module.exports) {
     <div class="navgroup-h">الجيمات والمناطق</div>
     <div class="navgrid">
       <button class="nav" data-view="gyms"><svg class="ic" aria-hidden="true"><use href="#i-gym"/></svg>الجيمات</button>
+      <button class="nav" data-view="gympoints"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>طلبات مكان الجيم</button>
       <button class="nav" data-view="governorates"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>المحافظات</button>
       <button class="nav" data-view="areas"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>المناطق</button>
       <button class="nav" data-view="password"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>كلمة السر</button>
@@ -873,6 +906,7 @@ if (typeof module !== 'undefined' && module.exports) {
       <button class="nav" data-view="bookings"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>الحجوزات</button>
       <button class="nav" data-view="wallets"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg>المحافظ</button>
       <button class="nav" data-view="payments"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg>الإيصالات</button>
+      <button class="nav" data-view="presence"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>احتيال محتمل</button>
       <button class="nav" data-view="violations"><svg class="ic" aria-hidden="true"><use href="#i-ban"/></svg>المخالفات</button>
       <button class="nav" data-view="commission"><svg class="ic" aria-hidden="true"><use href="#i-percent"/></svg>العمولات</button>
     </div>
@@ -1418,6 +1452,10 @@ function startRecovery(msg) {
     '<p id="recMsg" class="muted">' + (msg || '') + '</p>' +
     '<button class="primary" id="recSave">احفظ كلمة السر</button>';
   document.body.appendChild(card);
+  // شاشة كلمة السر الجديدة بتتبني بالكود، فالعين بتتضاف بعد ما العناصر تبقى
+  // في الصفحة.
+  pwToggle(document.getElementById('recPw1'));
+  pwToggle(document.getElementById('recPw2'));
   var btn = document.getElementById('recSave');
   btn.onclick = async function () {
     var p1 = document.getElementById('recPw1').value;
@@ -1675,6 +1713,8 @@ async function go(name, opts) {
       ops: opsView,
       requests: requestsView,
       settings: settingsView,
+      gympoints: gymPointsView,
+      presence: presenceAlertsView,
       violations: violationsView,
       audit: auditView,
     }[name];
@@ -2116,6 +2156,254 @@ async function ratingsView() {
     );
   });
   view.appendChild(list);
+}
+
+/* ---------- تنبيهات الحضور ---------- */
+// تنبيه «احتيال محتمل»: حجز لسه مش متأكد بعد ما فترته خلصت، وقراية موقع
+// من المتدرب جوه نطاق الجيم وقت الميعاد بتظهر هنا. مفيش مخالفة ولا قفل تلقائي:
+// الإدارة هي اللي تتجاهل أو تتواصل أو تسجّل مخالفة يدوية.
+const CAIRO = 'Africa/Cairo';
+function cairoTime(v) {
+  if (!v) return '—';
+  try {
+    return new Date(v).toLocaleTimeString('ar-EG', {
+      timeZone: CAIRO, hour: '2-digit', minute: '2-digit',
+    });
+  } catch (e) {
+    return '—';
+  }
+}
+function cairoDate(v) {
+  if (!v) return '—';
+  try {
+    return new Date(v).toLocaleDateString('ar-EG', { timeZone: CAIRO });
+  } catch (e) {
+    return '—';
+  }
+}
+
+async function presenceAlertsView() {
+  view.appendChild(el('h2', null, 'احتيال محتمل'));
+  view.appendChild(
+    el('p', 'muted',
+      'تلات شروط مع بعض: (١) الحجز لسه مش متأكد بعد ما فترة الحجز خلصت، ' +
+      '(٢) المتدرب بعت قراية موقع جوه نطاق الجيم، (٣) القراية وقتها جوه الميعاد نفسه. ' +
+      'يعني الجيم كان المفروض يقفل الحجز ومقفلهوش، والمتدرب كان في المكان. ' +
+      'تنبيه مش حكم')
+  );
+
+  const wrap = el('div');
+  view.appendChild(wrap);
+
+  async function act(id, action, note) {
+    const { data, error } = await sb.rpc('admin_presence_alert_act', {
+      p_alert_id: id, p_action: action, p_note: note || null,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function draw() {
+    wrap.innerHTML = '';
+    wrap.appendChild(el('p', 'muted', 'بيحمّل…'));
+    let res;
+    try {
+      const out = await sb.rpc('admin_presence_alerts', { p_status: null, p_limit: 200 });
+      if (out.error) throw out.error;
+      res = out.data || {};
+    } catch (e) {
+      wrap.innerHTML = '';
+      wrap.appendChild(el('p', 'err', 'قراءة التنبيهات فشلت: ' + ((e && e.message) || e)));
+      return;
+    }
+    wrap.innerHTML = '';
+
+    const all = (res && res.alerts) || [];
+    const fresh = all.filter((a) => a.status === 'new');
+    const decided = all.filter((a) => a.status !== 'new');
+
+    if (!fresh.length) wrap.appendChild(el('p', 'muted', 'مفيش تنبيه احتيال محتمل مستني دلوقتي.'));
+
+    fresh.forEach((a) => {
+      const card = el('div', 'card');
+      card.style.maxWidth = '820px';
+      card.appendChild(el('h3', null, 'احتيال محتمل — ' + (a.gym_name || 'جيم') + (a.gym_area ? ' • ' + a.gym_area : '')));
+      // الحقول اللي الأدمن بيقرر بيها، كل واحد باسمه: من غيرها التنبيه مش دليل.
+      const facts = el('div', 'facts');
+      const fact = (k, v) => {
+        const line = el('p', null);
+        line.appendChild(el('b', null, k + ': '));
+        line.appendChild(document.createTextNode(v));
+        facts.appendChild(line);
+      };
+      fact('المتدرب', (a.trainee_name || '—') + (a.trainee_phone ? ' • ' + a.trainee_phone : ''));
+      fact('كود الحجز', a.booking_code || '—');
+      fact('يوم الزيارة', a.visit_date || '—');
+      fact('الميعاد', (a.slot_from ? cairoTime(a.slot_from) : '—') + ' — ' + (a.slot_to ? cairoTime(a.slot_to) : '—'));
+      fact('قراية الموقع', cairoTime(a.reading_at) + ' يوم ' + cairoDate(a.reading_at));
+      fact('المسافة من الجيم', a.distance_m == null ? '—' : Math.round(a.distance_m) + ' متر');
+      fact('دقة القراية', a.accuracy_m == null ? '—' : Math.round(a.accuracy_m) + ' متر');
+      fact('اتكتب التنبيه', cairoDate(a.detected_at));
+      card.appendChild(facts);
+
+      const row = el('div', 'row');
+      row.appendChild(
+        btn('تجاهل', '', async () => {
+          await act(a.id, 'ignored', null);
+          toast('التنبيه اتقفل');
+          await draw();
+        })
+      );
+      row.appendChild(
+        btn('تواصل مع المتدرب', '', async () => {
+          const note = window.prompt('اكتب اللي حصل في التواصل (اختياري)', '');
+          if (note === null) return;
+          await act(a.id, 'contacted', note);
+          toast('التواصل اتسجل');
+          await draw();
+        })
+      );
+      row.appendChild(
+        btn('سجّل مخالفة يدوية', 'no', async () => {
+          const note = window.prompt('سبب المخالفة اليدوية', '');
+          if (note === null) return;
+          await act(a.id, 'violation', note);
+          toast('المخالفة اتسجلت على الجيم');
+          await draw();
+        })
+      );
+      card.appendChild(row);
+      wrap.appendChild(card);
+    });
+
+    if (decided.length) {
+      const card = el('div', 'card');
+      card.style.maxWidth = '820px';
+      card.appendChild(el('h3', null, 'تنبيهات احتيال اتقرر فيها (' + decided.length + ')'));
+      decided.slice(0, 30).forEach((a) => {
+        const word = a.status === 'violation'
+          ? 'اتسجلت مخالفة'
+          : a.status === 'contacted'
+            ? 'اتواصل معاه'
+            : 'اتجاهل';
+        card.appendChild(
+          el('p', 'muted',
+            (a.gym_name || 'جيم') + ' • ' + (a.trainee_name || '—') + ' • ' + word +
+            ' • ' + cairoDate(a.detected_at) + (a.note ? ' • ' + a.note : ''))
+        );
+      });
+      wrap.appendChild(card);
+    }
+  }
+
+  await draw();
+}
+
+/* ---------- طلبات مكان الجيم ---------- */
+// صاحب الجيم بيبعت طلب تغيير الدبوس بعد الموافقة (request_gym_point)،
+// والقرار من هنا (admin_review_gym_point). الطلب هو المسار الوحيد: التريجر
+// بيرفض تعديل الإحداثيات مباشرة بعد الموافقة.
+async function gymPointsView() {
+  view.appendChild(el('h2', null, 'طلبات مكان الجيم'));
+  view.appendChild(
+    el('p', 'muted',
+      'صاحب الجيم بيثبت دبوسه وقت التسجيل. بعد الموافقة، تغيير المكان بيبقى طلب ' +
+      'زي ده، والقرار هنا. الموافقة بتكتب النقطة على الجيم وبتسجّل إن الأدمن هو اللي حددها.')
+  );
+
+  const wrap = el('div');
+  view.appendChild(wrap);
+
+  async function draw() {
+    wrap.innerHTML = '';
+    wrap.appendChild(el('p', 'muted', 'بيحمّل…'));
+
+    let reqs = [];
+    try {
+      reqs = await q('gym_point_requests', (r) =>
+        r.select('id,gym_id,owner_id,lat,lng,note,status,reviewed_by,reviewed_at,created_at')
+          .order('created_at', { ascending: false })
+          .limit(100));
+    } catch (e) {
+      wrap.innerHTML = '';
+      wrap.appendChild(el('p', 'err', 'قراءة الطلبات فشلت: ' + ((e && e.message) || e)));
+      return;
+    }
+    wrap.innerHTML = '';
+
+    const gymIds = [...new Set(reqs.map((r) => r.gym_id))];
+    const gyms = {};
+    if (gymIds.length) {
+      const rows = await q('gyms', (r) => r.select('id,name,area,governorate,lat,lng,point_source').in('id', gymIds));
+      rows.forEach((g) => (gyms[g.id] = g));
+    }
+
+    const pending = reqs.filter((r) => r.status === 'pending');
+    const done = reqs.filter((r) => r.status !== 'pending');
+
+    if (!pending.length) wrap.appendChild(el('p', 'muted', 'مفيش طلب مستني دلوقتي.'));
+
+    pending.forEach((r) => {
+      const g = gyms[r.gym_id] || {};
+      const card = el('div', 'card');
+      card.style.maxWidth = '760px';
+      card.appendChild(el('h3', null, (g.name || 'جيم') + (g.area ? ' • ' + g.area : '')));
+      card.appendChild(
+        el('p', null, 'النقطة المطلوبة: ' + Number(r.lat).toFixed(5) + ', ' + Number(r.lng).toFixed(5))
+      );
+      if (g.lat != null && g.lng != null) {
+        card.appendChild(
+          el('p', 'muted', 'النقطة الحالية: ' + Number(g.lat).toFixed(5) + ', ' + Number(g.lng).toFixed(5))
+        );
+      }
+      if (r.note) card.appendChild(el('p', 'muted', 'ملاحظة صاحب الجيم: ' + r.note));
+      const link = document.createElement('a');
+      link.href = 'https://www.google.com/maps/search/?api=1&query=' + r.lat + ',' + r.lng;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.className = 'btn';
+      link.textContent = 'افتح النقطة المطلوبة';
+      card.appendChild(link);
+
+      const row = el('div', 'row');
+      row.appendChild(
+        btn('موافق على المكان', 'ok', async () => {
+          const { error } = await sb.rpc('admin_review_gym_point', { p_request_id: r.id, p_action: 'approve' });
+          if (error) throw error;
+          toast('النقطة اتكتبت على الجيم');
+          await draw();
+        })
+      );
+      row.appendChild(
+        btn('رفض الطلب', 'no', async () => {
+          const { error } = await sb.rpc('admin_review_gym_point', { p_request_id: r.id, p_action: 'reject' });
+          if (error) throw error;
+          toast('الطلب اترفض');
+          await draw();
+        })
+      );
+      card.appendChild(row);
+      wrap.appendChild(card);
+    });
+
+    if (done.length) {
+      const card = el('div', 'card');
+      card.style.maxWidth = '760px';
+      card.appendChild(el('h3', null, 'طلبات اتقرر فيها (' + done.length + ')'));
+      done.slice(0, 20).forEach((r) => {
+        const g = gyms[r.gym_id] || {};
+        card.appendChild(
+          el('p', 'muted',
+            (g.name || 'جيم') + ' • ' + (r.status === 'approved' ? 'اتوافق عليها' : 'مرفوضة') +
+            ' • ' + Number(r.lat).toFixed(4) + ', ' + Number(r.lng).toFixed(4) +
+            ' • ' + new Date(r.created_at).toLocaleDateString('ar-EG'))
+        );
+      });
+      wrap.appendChild(card);
+    }
+  }
+
+  await draw();
 }
 
 /* ---------- المخالفات ---------- */
@@ -3009,6 +3297,51 @@ async function settingsView() {
 boot();
 
 /* ---------- حقول النماذج ---------- */
+/* ---------- عين كلمة السر ----------
+   زرار إظهار/إخفاء جوه خانة كلمة السر نفسها. مقفول افتراضيًا، وكل زرار بيخص
+   خانته بس: دوس على عين «الجديدة» ماتفتحش «التأكيد» ولا «الحالية».
+   الزرار مطلق (absolute) جوه الخانة، فظهوره مابيغيّرش ارتفاع الخانة ولا
+   بيزحزح اللي تحتها. في RTL الكلام بيبدأ من اليمين، فالعين بتقعد على الشمال
+   (inline-end) وبنسيب لها مساحة من نفس الناحية عشان ماتغطّيش آخر حرف. */
+function pwToggle(input) {
+  if (!input || input.dataset.pwEye === '1') return input;
+  if (input.type !== 'password') return input;
+  input.dataset.pwEye = '1';
+  const wrap = document.createElement('span');
+  wrap.className = 'pw-wrap';
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(input);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'pw-eye';
+  b.setAttribute('aria-label', 'إظهار كلمة السر');
+  b.setAttribute('aria-pressed', 'false');
+  b.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M2.6 12S6.2 6.6 12 6.6 21.4 12 21.4 12 17.8 17.4 12 17.4 2.6 12 2.6 12Z"/>' +
+    '<circle cx="12" cy="12" r="2.7"/>' +
+    '<path class="pw-slash" d="M4 20 20 4"/>' +
+    '</svg>';
+  b.addEventListener('click', function (e) {
+    e.preventDefault();
+    const show = input.type === 'password';
+    let pos = null;
+    try { pos = input.selectionStart; } catch (err) {}
+    input.type = show ? 'text' : 'password';
+    b.classList.toggle('on', show);
+    b.setAttribute('aria-pressed', show ? 'true' : 'false');
+    b.setAttribute('aria-label', show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر');
+    // المؤشر بيرجع مكانه بعد ما الخانة تتقفل، عشان اللي بيكتب مايلخبطش.
+    try {
+      input.focus({ preventScroll: true });
+      if (pos != null) input.setSelectionRange(pos, pos);
+    } catch (err) {}
+  });
+  wrap.appendChild(b);
+  return input;
+}
+
 function field(label, value, type) {
   const wrap = el('div');
   wrap.appendChild(el('label', null, label));
@@ -3017,6 +3350,8 @@ function field(label, value, type) {
   i.value = value == null ? '' : value;
   wrap.appendChild(i);
   wrap.input = i;
+  // كل خانة كلمة سر في اللوحة بتاخد العين من هنا، فمفيش شاشة بتاخدها وشاشة لأ.
+  if (type === 'password') pwToggle(i);
   return wrap;
 }
 
@@ -4021,16 +4356,48 @@ async function gymView(opts) {
           : 'من غير محافظة')
     )
   );
+  // مكان الجيم: النقطة اللي الحضور بيتقاس عليها، ومن حطها. الجيم من غير
+  // دبوس بيبقى مكانه تخمين الجيوكودر من نص العنوان — وده اللي بيتقال هنا.
+  const pointCard = el('div', 'card');
+  pointCard.style.maxWidth = '760px';
+  pointCard.appendChild(el('h3', null, 'مكان الجيم'));
+  if (gym.lat != null && gym.lng != null) {
+    pointCard.appendChild(
+      el('p', null, 'الإحداثيات: ' + Number(gym.lat).toFixed(5) + ', ' + Number(gym.lng).toFixed(5))
+    );
+    const src = gym.point_source === 'pin'
+      ? 'دبوس صاحب الجيم'
+      : gym.point_source === 'admin'
+        ? 'حدده الأدمن'
+        : gym.point_source === 'geocode'
+          ? 'من الجيوكودر (من نص العنوان)'
+          : 'مصدره مش متسجل';
+    pointCard.appendChild(el('p', 'muted', 'المصدر: ' + src));
+    const link = document.createElement('a');
+    link.href = 'https://www.google.com/maps/search/?api=1&query=' + gym.lat + ',' + gym.lng;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.className = 'btn';
+    link.textContent = 'افتح المكان على الخريطة';
+    pointCard.appendChild(link);
+  } else {
+    pointCard.appendChild(el('p', 'err', 'الجيم ده مالوش نقطة على الخريطة.'));
+    pointCard.appendChild(
+      el('p', 'muted',
+        'حالة الجيوكودر: ' + (gym.geocode_status || '—') +
+        (gym.geocode_note ? ' • اتدوّر عليه بـ: ' + gym.geocode_note : '') +
+        ' — من غير نقطة، حضور المتدرب مش بيتقاس على حاجة.')
+    );
+  }
+  view.appendChild(pointCard);
+
   if (gym.approval !== 'approved') {
-    // نفس المكان اللي بيتكتب فيه الرقم في شاشة الجيمات: على الكارت، مش في
-    // صندوق منبثق. طريقة موافقة واحدة في كل الشاشات.
-    const detailBonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
-    detailBonus.style.marginTop = '10px';
-    view.appendChild(detailBonus);
     const apRow = el('div', 'row');
     apRow.appendChild(
       btn('قبول الجيم', 'ok', async () => {
-        const amt = Math.max(0, Math.round(Number(detailBonus.input.value || 0)));
+        const rawAmt = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(bonusDefault));
+        if (rawAmt === null) return;
+        const amt = Math.max(0, Math.round(Number(rawAmt || 0)));
         if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
         const { error } = await sb.rpc('approve_gym', { p_gym: gym.id, p_bonus: amt });
         if (error) throw error;
@@ -4324,6 +4691,13 @@ async function gymsView(opts) {
 
   const head = el('div', 'row between gymhead');
   head.appendChild(el('h2', null, 'الجيمات'));
+  // زرار صغير في الهيدر: القايمة هي اللي تاخد العين، مش زرار الإضافة.
+  const newBtn = btn('+ جيم جديد', 'small', async () => {
+    window.__newGym = !window.__newGym;
+    go('gyms', opts);
+  });
+  newBtn.classList.add('gymnew');
+  head.appendChild(newBtn);
   view.appendChild(head);
 
   if (onlyOwner) {
@@ -4432,7 +4806,7 @@ async function gymsView(opts) {
         svBox.appendChild(svRow);
       });
       box.appendChild(svBox);
-      const bonus = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '0');
+      const bonus = field('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
       bonus.style.marginTop = '10px';
       if (!iAmAdmin) {
         bonus.input.disabled = true;
@@ -4471,29 +4845,48 @@ async function gymsView(opts) {
     view.appendChild(qcard);
   }
 
+  if (window.__newGym) {
+    const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
+    const gName = field('اسم الجيم', '');
+    const gArea = field('المنطقة', '');
+    const gAddr = field('العنوان', '');
+    const gPhone = field('التليفون', '');
+    const gLat = field('خط العرض', '');
+    const gLng = field('خط الطول', '');
+    const gOwner = pick('صاحب الجيم', ownerOpts, ownerOpts.length ? ownerOpts[0][0] : '');
+    view.appendChild(
+      formCard([el('h2', null, 'جيم جديد'), gName, gArea, gAddr, gPhone, gLat, gLng, gOwner], async () => {
+        if (!gName.input.value.trim()) throw new Error('اسم الجيم مطلوب.');
+        if (!gOwner.input.value) throw new Error('اختار صاحب الجيم.');
+        const { error } = await sb.from('gyms').insert({
+          name: gName.input.value.trim(),
+          area: gArea.input.value.trim(),
+          address: gAddr.input.value.trim(),
+          phone: gPhone.input.value.trim(),
+          lat: gLat.input.value === '' ? null : Number(gLat.input.value),
+          lng: gLng.input.value === '' ? null : Number(gLng.input.value),
+          owner_id: gOwner.input.value,
+        });
+        if (error) throw error;
+        window.__newGym = false;
+        go('gyms');
+      }, 'إضافة الجيم')
+    );
+  }
+
   const list = el('div', 'list');
   rows.forEach((g) => {
     const br = branches.filter((b) => b.gym_id === g.id).length;
     const sv = services.filter((s) => s.gym_id === g.id).length;
     const ap = g.approval || 'pending';
-    // مكافأة الترحيب مكانها على الكارت نفسه، مش في صندوق منبثق بعد الضغط:
-    // طريقة موافقة واحدة، ومكان واحد للرقم.
-    let bonusField = null;
-    if (ap === 'pending' || ap === 'rejected') {
-      bonusField = field('مكافأة الترحيب (ج.م) — اكتب 0 لو مش عايز مكافأة', '');
-      bonusField.style.marginTop = '10px';
-    }
-    const bonusAmount = () => {
-      const raw = bonusField ? bonusField.input.value : '';
-      const amt = Math.max(0, Math.round(Number(raw || 0)));
-      if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
-      return amt;
-    };
     const acts = [btn('فتح الجيم', 'ok', async () => go('gym', { id: g.id }))];
     if (ap === 'pending') {
       acts.push(
         btn('قبول', 'ok', async () => {
-          const amt = bonusAmount();
+          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+          if (raw === null) return;
+          const amt = Math.max(0, Math.round(Number(raw || 0)));
+          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -4512,7 +4905,10 @@ async function gymsView(opts) {
     } else if (ap === 'rejected') {
       acts.push(
         btn('قبول الجيم', 'ok', async () => {
-          const amt = bonusAmount();
+          const raw = window.prompt('مكافأة الترحيب (ج.م) — 0 يعني بدون مكافأة', String(iAmAdmin ? bonusDefault : 0));
+          if (raw === null) return;
+          const amt = Math.max(0, Math.round(Number(raw || 0)));
+          if (!Number.isFinite(amt)) throw new Error('مبلغ المكافأة مش رقم.');
           const { data, error } = await sb.rpc('approve_gym', { p_gym: g.id, p_bonus: amt });
           if (error) throw error;
           const credited = Number(data || 0);
@@ -4529,7 +4925,8 @@ async function gymsView(opts) {
         })
       );
     }
-    const rowBox = item(
+    list.appendChild(
+      item(
         g.name,
         (g.area || '—') + ' • ' + (g.address || '') +
           '\nصاحب الجيم: ' + ownerName(g.owner_id) +
@@ -4540,10 +4937,8 @@ async function gymsView(opts) {
           '\n' + gymVisibility(g, govs).why,
         { text: approvalAr(ap), cls: approvalCls(ap) },
         acts
-      );
-    if (bonusField && rowBox.lastElementChild) rowBox.insertBefore(bonusField, rowBox.lastElementChild);
-    else if (bonusField) rowBox.appendChild(bonusField);
-    list.appendChild(rowBox);
+      )
+    );
   });
   if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش جيمات مسجلة لسه.'));
   view.appendChild(list);
@@ -4762,6 +5157,19 @@ async function areasView() {
   if (!rows.length) view.appendChild(el('p', 'muted', 'مفيش مناطق لسه.'));
 }
 
+/* عين كلمة السر على خانات كلمة السر الثابتة في index.html (شاشة الدخول):
+   مابتتبنيش من field()، فبنمرّ عليها مرة واحدة بعد ما الصفحة تحمّل. */
+(function () {
+  const add = function () {
+    document.querySelectorAll('input[type="password"]').forEach(pwToggle);
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', add);
+  } else {
+    add();
+  }
+})();
+
 </script>
 <!-- منطقة صاحب الجيم: مستحق التحصيل، كود إعادة البيع، نقل اشتراك، كارت العمولة -->
 <script>
@@ -4969,8 +5377,7 @@ async function areasView() {
       el(
         'p',
         'muted',
-        'التجميد اللي خلص ومحصلش عليه كاش. الأسماء والأيام والرسوم من دالة السيرفر ' +
-          'owner_freezes_to_collect، والتحصيل بيتسجل بـ record_freeze_cash والرد بيتعرض زي ما رجع.'
+        'تجميد مستحق — حصّله'
       )
     );
 
@@ -5456,7 +5863,7 @@ async function areasView() {
       el(
         'p',
         'muted',
-        'النسب دي بتتقرا من جدول commission_settings على السيرفر، ومفيش نسبة مكتوبة في الكود. ' +
+        'النسب من الإدارة ' +
           'اللي بيطلع من محفظتك مكتوب جمب كل بند، واللي بيتسجل في الدفتر بس مكتوب كده.'
       )
     );
@@ -5663,7 +6070,7 @@ async function areasView() {
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'packages', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
@@ -5792,7 +6199,6 @@ async function areasView() {
   // الشاشات اللي بتترسم من الملف الرئيسي بتنادي الدالة دي بنفسها بعد ما تتأكد
   // إن الضغطة هتتنفذ. الضغطة اللي بتتلغي (شاشة لسه بترسم) مابتحرقش التمرير.
   window.godgyReveal = revealView;
-  window.godgyPackages = function () { return packagesView(); };
 
   function patchGo() {
     if (GO_PATCHED || typeof window.go !== 'function') return;
@@ -5803,7 +6209,6 @@ async function areasView() {
       password: function () { return passwordView(); },
       support: function () { return supportView(); },
       prices: function () { return pricesView(); },
-      packages: function () { return packagesView(); },
       switches: function () { return switchesView(); },
       periods: function () { return periodsView(); },
       services: function () { return servicesView(); },
@@ -6754,151 +7159,6 @@ async function areasView() {
     return card;
   }
 
-  /* ---------- باقات الشحن ----------
-     gym_packages هي اللي صاحب الجيم بيشوفها في شاشة الشحن. amount = المبلغ
-     اللي بيتحول، bonus = زيادة بتتضاف فوقه (مش جزء منه). الباقة الموقوفة
-     مابتظهرش عنده خالص لأن gym_package_options() بتقرا enabled بس وبتعرض
-     البونص في عمود لوحده. الكتابة للأدمن العام بس على السيرفر (admin_all_packages)،
-     وكل كتابة بتتقري تاني: لو رجع صفر صفوف بنقوله السيرفر رفض. */
-  async function packagesView() {
-    var v = document.getElementById('view');
-    var el = window.el, btn = window.btn, field = window.field, toast = window.toast;
-    var money = window.money || function (n) { return Number(n || 0).toLocaleString('en-US') + ' ج.م'; };
-    var list = el('div', 'list');
-    var current = [];
-
-    v.appendChild(el('h2', null, 'باقات الشحن'));
-    v.appendChild(
-      el('p', 'muted',
-        'الباقات اللي صاحب الجيم بيشوفها وهو بيشحن محفظة جيمه. «المبلغ» هو اللي بيتحول، و«البونص» زيادة بتتضاف فوقه وبتظهر له كبونص مش جزء من المبلغ. الباقة الموقوفة مابتظهرش عنده خالص.')
-    );
-
-    async function load() {
-      var rr = await sb.from('gym_packages').select('id,label,amount,bonus,enabled,sort').order('sort').order('amount');
-      if (rr.error) throw rr.error;
-      return rr.data || [];
-    }
-
-    function paint() {
-      list.innerHTML = '';
-      if (!current.length) {
-        list.appendChild(el('p', 'muted', 'مفيش باقات لسه — أضف أول باقة من الكارت اللي تحت.'));
-        return;
-      }
-      current.forEach(function (p) {
-        var box = el('div', 'item');
-        var top = el('div', 'row between');
-        var head = el('div', 'row');
-        head.appendChild(el('div', 't', p.label || ('باقة ' + p.amount)));
-        // البونص هو اللي بيفرق في الباقة، فمكانه جنب الاسم بشيب أخضر مش في
-        // السطر الرمادي الصغير. باقة من غير بونص مالهاش شيب خالص.
-        if (Number(p.bonus) > 0) {
-          var bonusChip = el('span', 'pill', '+ ' + Number(p.bonus) + ' بونص');
-          bonusChip.style.background = 'var(--success-soft)';
-          bonusChip.style.color = 'var(--success)';
-          bonusChip.style.marginInlineStart = '8px';
-          head.appendChild(bonusChip);
-        }
-        top.appendChild(head);
-        top.appendChild(el('span', 'pill ' + (p.enabled ? 'ok' : 'no'), p.enabled ? 'ظاهرة' : 'موقوفة'));
-        box.appendChild(top);
-        box.appendChild(el('div', 's', 'المبلغ: ' + money(p.amount) + ' • الترتيب: ' + (p.sort || 0)));
-        var bar = el('div', 'row');
-        bar.appendChild(btn(p.enabled ? 'إيقاف' : 'تفعيل', p.enabled ? 'no' : 'primary', function () { return toggle(p); }));
-        bar.appendChild(btn('تعديل', '', function () { return edit(p); }));
-        var arrows = el('div', 'row');
-        arrows.appendChild(btn('▲', '', function () { return move(p, -1); }));
-        arrows.appendChild(btn('▼', '', function () { return move(p, 1); }));
-        bar.appendChild(arrows);
-        box.appendChild(bar);
-        list.appendChild(box);
-      });
-    }
-
-    async function reload() { current = await load(); paint(); }
-
-    async function toggle(p) {
-      var res = await sb.from('gym_packages')
-        .update({ enabled: !p.enabled, updated_at: new Date().toISOString() })
-        .eq('id', p.id).select();
-      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
-      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ — التعديل للأدمن العام بس.', true); return; }
-      toast(res.data[0].enabled ? 'الباقة رجعت تظهر لصاحب الجيم.' : 'الباقة اتوقفت ومش هتظهر له.');
-      await reload();
-    }
-
-    async function edit(p) {
-      var lab = window.prompt('اسم الباقة', p.label || '');
-      if (lab === null) return;
-      var amt = window.prompt('المبلغ (ج.م)', String(p.amount));
-      if (amt === null) return;
-      var bon = window.prompt('البونص (ج.م) — 0 لو مفيش', String(p.bonus || 0));
-      if (bon === null) return;
-      var n = Math.round(Number(amt));
-      var b = Math.round(Number(bon));
-      if (!Number.isFinite(n) || n <= 0) { toast('المبلغ لازم يكون رقم أكبر من صفر.', true); return; }
-      if (!Number.isFinite(b) || b < 0) { toast('البونص لازم يكون صفر أو أكتر.', true); return; }
-      var res = await sb.from('gym_packages')
-        .update({ label: (lab || '').trim() || ('باقة ' + n), amount: n, bonus: b, updated_at: new Date().toISOString() })
-        .eq('id', p.id).select();
-      if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
-      if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ.', true); return; }
-      toast('اتحفظت الباقة: ' + money(n) + (b > 0 ? ' + بونص ' + money(b) : ''));
-      await reload();
-    }
-
-    async function move(p, dir) {
-      var i = -1;
-      for (var k = 0; k < current.length; k++) if (current[k].id === p.id) i = k;
-      var j = i + dir;
-      if (i < 0 || j < 0 || j >= current.length) { toast('مفيش باقة في الاتجاه ده.', true); return; }
-      var other = current[j];
-      var stamp = new Date().toISOString();
-      var sa = Number(p.sort) || 0;
-      var so = Number(other.sort) || 0;
-      if (sa === so) {
-        var r1 = await sb.from('gym_packages').update({ sort: sa + dir, updated_at: stamp }).eq('id', p.id).select();
-        if (r1.error || !r1.data || !r1.data.length) { toast('السيرفر رفض الترتيب.', true); return; }
-      } else {
-        var r2 = await sb.from('gym_packages').update({ sort: so, updated_at: stamp }).eq('id', p.id).select();
-        if (r2.error || !r2.data || !r2.data.length) { toast('السيرفر رفض الترتيب.', true); await reload(); return; }
-        var r3 = await sb.from('gym_packages').update({ sort: sa, updated_at: stamp }).eq('id', other.id).select();
-        if (r3.error || !r3.data || !r3.data.length) { toast('السيرفر رفض ترتيب ' + (other.label || 'الباقة') + '.', true); await reload(); return; }
-      }
-      await reload();
-    }
-
-    var addCard = el('div', 'card');
-    addCard.appendChild(el('h2', null, 'إضافة باقة'));
-    var fLabel = field('اسم الباقة', '');
-    var fAmount = field('المبلغ (ج.م)', '', 'number');
-    var fBonus = field('البونص (ج.م) — 0 لو مفيش', '0', 'number');
-    addCard.appendChild(fLabel);
-    addCard.appendChild(fAmount);
-    addCard.appendChild(fBonus);
-    addCard.appendChild(btn('أضف الباقة', 'primary', async function () {
-      var label = fLabel.input.value.trim();
-      var amt = Math.round(Number(fAmount.input.value));
-      var bon = Math.round(Number(fBonus.input.value || 0));
-      if (!Number.isFinite(amt) || amt <= 0) { toast('اكتب مبلغ أكبر من صفر.', true); return; }
-      if (!Number.isFinite(bon) || bon < 0) { toast('البونص لازم صفر أو أكتر.', true); return; }
-      var maxSort = current.reduce(function (m, x) { return Math.max(m, Number(x.sort) || 0); }, 0);
-      var res = await sb.from('gym_packages')
-        .insert({ label: label || ('باقة ' + amt), amount: amt, bonus: bon, enabled: true, sort: maxSort + 1 }).select();
-      if (res.error) { toast('مش ممكن الإضافة: ' + res.error.message, true); return; }
-      if (!res.data || !res.data.length) { toast('السيرفر رفض الإضافة.', true); return; }
-      toast('اتضافت الباقة وظهرت لصاحب الجيم.');
-      fLabel.input.value = '';
-      fAmount.input.value = '';
-      fBonus.input.value = '0';
-      await reload();
-    }));
-
-    v.appendChild(list);
-    v.appendChild(addCard);
-    await reload();
-  }
-
   async function switchesView() {
     var v = document.getElementById('view');
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
@@ -7051,7 +7311,7 @@ async function areasView() {
     var appCard = el('div', 'card');
     appCard.appendChild(el('h2', null, 'مفاتيح التطبيق'));
     appCard.appendChild(el('p', 'muted',
-      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن وإنشاء الخدمات من صاحب الجيم.'));
+      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن.'));
     if (!appSw.data) {
       appCard.appendChild(el('p', 'muted', 'السيرفر رجّع من غير صف مفاتيح تطبيق — مفيش حاجة نعرضها، وده مش نفس إن المفاتيح كلها شغالة.'));
     } else {
@@ -7063,7 +7323,6 @@ async function areasView() {
         membership_requests: 'استقبال طلبات العضوية (اشتراكات جديدة)',
         topup_manual: 'الشحن اليدوي (تحويل وإيصال)',
         topup_instant: 'الشحن الفوري',
-        owner_service_create: 'إنشاء الخدمات من صاحب الجيم',
         offer_publish_free: 'نشر العروض مجاني',
         ad_publish_free: 'نشر الإعلانات مجاني'
       };
