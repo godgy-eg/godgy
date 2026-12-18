@@ -3364,8 +3364,26 @@ async function freesaleView(opts) {
   const freezes = await q('freezes', (r) => r.order('created_at', { ascending: false }).limit(500));
   const resales = await q('resales', (r) => r.order('created_at', { ascending: false }).limit(500));
   const subs = await q('subscriptions');
-  const { data: cs } = await sb.from('commission_settings').select('*').maybeSingle();
-  const pct = cs ? Number(cs.percent || 0) : 0;
+  const purchases = await q('resale_purchases', (r) => r.order('created_at', { ascending: false }).limit(500));
+  const charges = await q('commissions', (r) => r.order('created_at', { ascending: false }).limit(500));
+  let users = [];
+  try {
+    const { data } = await sb.rpc('admin_list_users');
+    users = data || [];
+  } catch (e) {
+    users = [];
+  }
+  const who = (id) => {
+    const u = users.find((x) => x.id === id);
+    if (!u) return String(id || '').slice(0, 8) || '—';
+    return u.full_name || u.phone || u.email || String(id).slice(0, 8);
+  };
+  const chargeFor = (refId) => charges.find((c) => c.ref_id === refId) || null;
+  const purchByResale = new Map();
+  purchases.forEach((p) => {
+    if (!purchByResale.has(p.resale_id)) purchByResale.set(p.resale_id, []);
+    purchByResale.get(p.resale_id).push(p);
+  });
   const gymFilter = (opts && opts.gym) || '';
   const gymName = (id) => (gyms.find((g) => g.id === id) || {}).name || '—';
   const subOf = (id) => subs.find((s) => s.id === id) || {};
@@ -3375,9 +3393,7 @@ async function freesaleView(opts) {
     el(
       'p',
       'muted',
-      'كل تجميد وبيع بياخد عمولة من محفظة صاحب الجيم. رسوم التجميد بتيجي من السيرفر: سعر الاشتراك × أيام التجميد ÷ أيام الاشتراك. اللوحة مابتحسبش حاجة بنفسها. العمولة الحالية ' +
-        pct +
-        '% وبتتخصم كاملة للتطبيق، من غير أي تقسيم.'
+      'كل تجميد وبيع بياخد عمولة من محفظة صاحب الجيم. رسوم التجميد بتيجي من السيرفر: سعر الاشتراك × أيام التجميد ÷ أيام الاشتراك. واللي اتخصم فعلًا بيتقرا من صف العملية نفسه (جدول العمولات) — اللوحة مابتحسبش فلوس بنفسها. تفاصيل البيع الكاملة في «إعلانات البيع».'
     )
   );
   const chips = el('div', 'row');
@@ -3415,8 +3431,11 @@ async function freesaleView(opts) {
       lines.push('رسوم التجميد: بتتحسب وقت التحصيل من السيرفر — مفيش رقم هنا');
     } else {
       lines.push('رسوم التجميد' + (recorded ? ' (المسجل)' : ' (المتوقع)') + ': ' + money(serverFee));
-      if (pct) {
-        lines.push('عمولة ' + pct + '% من ' + money(serverFee) + ' = ' + money(Math.round((serverFee * pct) / 100)) + ' ج.م — بتتخصم كاملة من محفظة صاحب الجيم');
+      const ch = chargeFor(f.id);
+      if (ch) {
+        lines.push('اتخصم من محفظة الجيم: ' + money(ch.app_share) + ' (نسبة ' + Number(ch.percent) + '%) — مسجّل على العملية');
+      } else {
+        lines.push('اللي هيتخصم من محفظة الجيم بيتحسب على السيرفر وقت التحصيل وبيظهر في كشف المحفظة.');
       }
     }
     lines.push(stamp(f.created_at));
@@ -3431,24 +3450,47 @@ async function freesaleView(opts) {
   view.appendChild(fList);
 
   view.appendChild(el('h2', null, 'إعادة البيع — ' + rs.length));
+  view.appendChild(
+    el(
+      'p',
+      'muted',
+      'نفس أرقام شاشة «إعلانات البيع» بالحرف: السعر والتقسيم من دالة السيرفر resale_price_safe، والبيع اللي اتباع من صف الشراء المسجّل. مفيش نسبة بتتحسب هنا في المتصفح.'
+    )
+  );
   const rList = el('div', 'list');
-  rs.forEach((r) => {
+  for (const r of rs) {
     const s = subOf(r.subscription_id);
-    const saleTotal = Math.round((Number(r.sale_price || 0) * pct) / 100);
+    const m = await resaleModelOf(r, s && s.id ? s : null, purchByResale.get(r.id) || []);
+    const lines = [
+      'الجيم: ' + gymName(r.gym_id),
+      'البائع: ' + (s && s.trainee_id ? who(s.trainee_id) : s && s.buyer_name ? s.buyer_name : r.buyer_name || '—'),
+    ];
+    if (m.quote) lines.push('فاضل: ' + m.quote.days_left + ' يوم');
+    lines.push(...resaleMoneyLines(m));
+    if (m.done) {
+      const ch = chargeFor(m.done.id);
+      if (ch) lines.push('اتخصم من محفظة الجيم: ' + money(ch.app_share) + ' (نسبة ' + Number(ch.percent) + '%)');
+    }
+    lines.push(
+      m.ps.length
+        ? 'الكارت: ' + who(m.ps[0].buyer_id) + ' • ' + resaleIntentAr(m.ps[0].intent) + ' • ' + purStAr(m.ps[0].status)
+        : 'الكارت: مفيش حد حاجز على الإعلان.'
+    );
+    lines.push('اتفتح: ' + stamp(r.created_at));
     rList.appendChild(
       item(
-        (s.buyer_name || 'اشتراك') + ' — بيع بـ ' + money(r.sale_price),
-        'الجيم: ' + gymName(r.gym_id) +
-          '\nالمشتري: ' + (r.buyer_name || '—') +
-          '\nالاشتراك: ' + (s.service_name || '—') + ' • كود ' + (s.code || '—') +
-          '\nالعمولة ' + pct + '% من ' + money(r.sale_price) + ' = ' + money(saleTotal) + ' ج.م — بتتخصم كاملة' +
-          '\n' + stamp(r.created_at),
-        { text: money(r.sale_price), cls: '' }
+        gymName(r.gym_id) + ' — ' + ((s && s.service_name) || 'خدمة مش معروفة'),
+        lines.join('\n'),
+        { text: m.dead ? 'منتهي' : resaleStAr(m.st), cls: m.dead ? 'no' : RESALE_ST_CLS[m.st] || 'wait' }
       )
     );
-  });
+  }
   if (!rs.length) rList.appendChild(el('p', 'muted', 'مفيش عمليات بيع.'));
   view.appendChild(rList);
+  const jump = el('div', 'row');
+  jump.style.marginTop = '10px';
+  jump.appendChild(btn('افتح «إعلانات البيع» — كل إعلان بحالته وقصته', '', async () => go('resales', {})));
+  view.appendChild(jump);
 }
 
 /* ---------- إعلانات إعادة البيع ----------
@@ -3477,6 +3519,86 @@ const purStCls = (s) => {
 };
 const RESALE_INTENT_AR = { buy: 'شراء', visit: 'زيارة' };
 const resaleIntentAr = (i) => RESALE_INTENT_AR[String(i || '').toLowerCase()] || i || '—';
+
+function resaleMoneyLines(m) {
+    if (m.done) {
+      const p = m.done;
+      return [
+        'السعر اللي اتحسب: ' + money(p.sale_price) + ' — ' + (p.days_sold || '—') + ' يوم',
+        'المشتري دفع: ' + money(p.buyer_total) + ' كاش في الجيم',
+        'البائع خد: ' + money(p.seller_net),
+        'نصيب التطبيق: ' + money(p.app_share) + ' — من محفظة الجيم',
+        'نصيب الجيم: ' + money(p.gym_share),
+      ];
+    }
+    const listed = ['سعر الإعلان: ' + money(m.r.sale_price) + ' — ' + (m.r.days_offered == null ? '—' : m.r.days_offered) + ' يوم'];
+    if (m.st !== 'active' && m.st !== 'pending') {
+      // إعلان ملغي أو متسجل «اتباع» من غير صف شراء مكتمل: التقسيم بيتحسب
+      // على السيرفر وقت الشراء، فمفيش أرقام محفوظة نعرضها.
+      return listed.concat([
+        m.st === 'sold'
+          ? 'الإعلان متسجل «اتباع» بس مفيش صف شراء مكتمل — الأرقام مش محفوظة.'
+          : 'التقسيم (مشتري / بائع / تطبيق / جيم) بيتحسب وقت الشراء، فمفيش أرقام محفوظة لإعلان ما اتباعش.',
+      ]);
+    }
+    const q = m.quote;
+    if (q === undefined) return listed.concat(['السعر الحالي: مقدرناش نقراه من السيرفر — اضغط على الشاشة تاني.']);
+    if (q === null) {
+      return listed.concat([
+        m.s
+          ? 'السعر الحالي: السيرفر مابيسعّرش الإعلان ده — مفيش أيام متبقية في الاشتراك.'
+          : 'السعر الحالي: اشتراك الإعلان مش موجود في الجدول، فمفيش عرض يتقرا.',
+      ]);
+    }
+    if (!q) return listed.concat(['السعر الحالي: مفيش عرض من السيرفر.']);
+    return [
+      'السعر التقريبي: ' + money(q.base) + ' — ' + (q.days_sold == null ? '—' : q.days_sold) + ' يوم من ' + (q.days_left == null ? '—' : q.days_left) + ' فاضلين',
+      'المشتري بيدفع: ' + money(q.buyer_total) + ' (+' + Number(q.buyer_percent || 0) + '%)',
+      'البائع بياخد: ' + money(q.seller_net) + ' (−' + Number(q.seller_percent || 0) + '%)',
+      'نصيب التطبيق: ' + money(q.app_share) + ' (' + Number(q.app_percent || 0) + '%) — من محفظة الجيم',
+      'نصيب الجيم: ' + money(q.gym_share) + ' — كاش بيفضل معاه',
+    ];
+}
+
+// السعر من السيرفر. undefined = مقدرناش نسأل، null = السيرفر ردّ إن مفيش
+  // أيام متبقية (مش قابل للبيع)، وكائن = العرض الحالي بالأرقام.
+const RESALE_QUOTE_CACHE = new Map();
+async function resaleQuoteOf(subId, days) {
+    if (!subId) return null;
+    const key = String(subId) + '|' + (days == null ? '' : days);
+    if (RESALE_QUOTE_CACHE.has(key)) return RESALE_QUOTE_CACHE.get(key);
+    let out;
+    try {
+      const { data, error } = await sb.rpc('resale_price_safe', {
+        p_subscription_id: subId,
+        p_days: days == null ? null : Number(days),
+      });
+      out = !error && data ? data : null;
+    } catch (e) {
+      out = undefined;
+    }
+    RESALE_QUOTE_CACHE.set(key, out);
+    return out;
+}
+
+
+// الموديل الواحد للإعلان: نفس الشكل ونفس المصادر في الشاشتين، فمستحيل
+// تعرض شاشتين رقمين مختلفين لنفس البيع.
+async function resaleModelOf(r, s, ps) {
+  const st = String((r && r.status) || '').toLowerCase();
+  const list = (ps || [])
+    .slice()
+    .sort((a, b) =>
+      String(b.code_issued_at || b.created_at || '').localeCompare(
+        String(a.code_issued_at || a.created_at || '')
+      )
+    );
+  const done = list.find((p) => String(p.status || '').toLowerCase() === 'completed') || null;
+  let quote;
+  if (st === 'active' || st === 'pending') quote = await resaleQuoteOf(r.subscription_id, r.days_offered);
+  const dead = (st === 'active' || st === 'pending') && quote === null && !!s;
+  return { r: r, s: s, st: st, ps: list, done: done, quote: quote, dead: dead, key: dead ? 'expired' : st };
+}
 
 async function resalesView(opts) {
   const gyms = await q('gyms');
@@ -3516,26 +3638,6 @@ async function resalesView(opts) {
     byResale.get(p.resale_id).push(p);
   });
 
-  // السعر من السيرفر. undefined = مقدرناش نسأل، null = السيرفر ردّ إن مفيش
-  // أيام متبقية (مش قابل للبيع)، وكائن = العرض الحالي بالأرقام.
-  const quoteCache = new Map();
-  const quoteOf = async (subId, days) => {
-    if (!subId) return null;
-    const key = String(subId) + '|' + (days == null ? '' : days);
-    if (quoteCache.has(key)) return quoteCache.get(key);
-    let out;
-    try {
-      const { data, error } = await sb.rpc('resale_price_safe', {
-        p_subscription_id: subId,
-        p_days: days == null ? null : Number(days),
-      });
-      out = !error && data ? data : null;
-    } catch (e) {
-      out = undefined;
-    }
-    quoteCache.set(key, out);
-    return out;
-  };
 
   view.appendChild(el('h2', null, 'إعلانات إعادة البيع'));
   view.appendChild(
@@ -3548,22 +3650,7 @@ async function resalesView(opts) {
 
   const models = [];
   for (const r of resales) {
-    const s = subOf(r.subscription_id);
-    const st = String(r.status || '').toLowerCase();
-    const ps = (byResale.get(r.id) || [])
-      .slice()
-      .sort((a, b) =>
-        String(b.code_issued_at || b.created_at || '').localeCompare(
-          String(a.code_issued_at || a.created_at || '')
-        )
-      );
-    const done = ps.find((p) => String(p.status || '').toLowerCase() === 'completed') || null;
-    let quote;
-    if (st === 'active' || st === 'pending') quote = await quoteOf(r.subscription_id, r.days_offered);
-    // «منتهي» مش حالة في الجدول: إعلان لسه معروض بس الاشتراك خلصت أيامه،
-    // والسيرفر بيرفض يسعّره. بنقولها كده بدل ما نخترع حالة مش موجودة.
-    const dead = (st === 'active' || st === 'pending') && quote === null && !!s;
-    models.push({ r: r, s: s, st: st, ps: ps, done: done, quote: quote, dead: dead, key: dead ? 'expired' : st });
+    models.push(await resaleModelOf(r, subOf(r.subscription_id), byResale.get(r.id) || []));
   }
 
   const gymRows = gymFilter ? models.filter((m) => m.r.gym_id === gymFilter) : models;
@@ -3607,45 +3694,7 @@ async function resalesView(opts) {
 
   // الفلوس: للإعلان اللي اتباع بنقرا الشراء اللي اتأكد (السيرفر كتب فيه
   // الأرقام النهائية)، وللمعروض بنقرا عرض السيرفر الحالي.
-  const moneyLines = (m) => {
-    if (m.done) {
-      const p = m.done;
-      return [
-        'السعر اللي اتحسب: ' + money(p.sale_price) + ' — ' + (p.days_sold || '—') + ' يوم',
-        'المشتري دفع: ' + money(p.buyer_total) + ' كاش في الجيم',
-        'البائع خد: ' + money(p.seller_net),
-        'نصيب التطبيق: ' + money(p.app_share) + ' — من محفظة الجيم',
-        'نصيب الجيم: ' + money(p.gym_share),
-      ];
-    }
-    const listed = ['سعر الإعلان: ' + money(m.r.sale_price) + ' — ' + (m.r.days_offered == null ? '—' : m.r.days_offered) + ' يوم'];
-    if (m.st !== 'active' && m.st !== 'pending') {
-      // إعلان ملغي أو متسجل «اتباع» من غير صف شراء مكتمل: التقسيم بيتحسب
-      // على السيرفر وقت الشراء، فمفيش أرقام محفوظة نعرضها.
-      return listed.concat([
-        m.st === 'sold'
-          ? 'الإعلان متسجل «اتباع» بس مفيش صف شراء مكتمل — الأرقام مش محفوظة.'
-          : 'التقسيم (مشتري / بائع / تطبيق / جيم) بيتحسب وقت الشراء، فمفيش أرقام محفوظة لإعلان ما اتباعش.',
-      ]);
-    }
-    const q = m.quote;
-    if (q === undefined) return listed.concat(['السعر الحالي: مقدرناش نقراه من السيرفر — اضغط على الشاشة تاني.']);
-    if (q === null) {
-      return listed.concat([
-        m.s
-          ? 'السعر الحالي: السيرفر مابيسعّرش الإعلان ده — مفيش أيام متبقية في الاشتراك.'
-          : 'السعر الحالي: اشتراك الإعلان مش موجود في الجدول، فمفيش عرض يتقرا.',
-      ]);
-    }
-    if (!q) return listed.concat(['السعر الحالي: مفيش عرض من السيرفر.']);
-    return [
-      'السعر التقريبي: ' + money(q.base) + ' — ' + (q.days_sold == null ? '—' : q.days_sold) + ' يوم من ' + (q.days_left == null ? '—' : q.days_left) + ' فاضلين',
-      'المشتري بيدفع: ' + money(q.buyer_total) + ' (+' + Number(q.buyer_percent || 0) + '%)',
-      'البائع بياخد: ' + money(q.seller_net) + ' (−' + Number(q.seller_percent || 0) + '%)',
-      'نصيب التطبيق: ' + money(q.app_share) + ' (' + Number(q.app_percent || 0) + '%) — من محفظة الجيم',
-      'نصيب الجيم: ' + money(q.gym_share) + ' — كاش بيفضل معاه',
-    ];
-  };
+  const moneyLines = resaleMoneyLines;
 
   const cardLine = (p) => {
     const st = String(p.status || '').toLowerCase();
