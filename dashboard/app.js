@@ -3599,15 +3599,11 @@ async function resalesView(opts) {
   }
 
   const rows = stFilter === 'all' ? gymRows : gymRows.filter((m) => m.key === stFilter);
-  view.appendChild(
-    el(
-      'p',
-      'muted',
-      rows.length
-        ? rows.length + ' إعلان' + (gymFilter ? ' في الجيم ده' : '')
-        : 'مفيش إعلانات بالفلتر ده.'
-    )
-  );
+  // العدّاد بيظهر بس لما فيه صفوف؛ الشاشة الفاضية ليها رسالة واحدة تحت،
+  // عشان ما نقولش «مفيش» مرتين ورا بعض.
+  if (rows.length) {
+    view.appendChild(el('p', 'muted', rows.length + ' إعلان' + (gymFilter ? ' في الجيم ده' : '')));
+  }
 
   // الفلوس: للإعلان اللي اتباع بنقرا الشراء اللي اتأكد (السيرفر كتب فيه
   // الأرقام النهائية)، وللمعروض بنقرا عرض السيرفر الحالي.
