@@ -15,11 +15,45 @@
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services', 'team'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
   var DEAD_VIEWS = [];
+  // أقسام الفريق: نفس المفاتيح اللي admin_can() بتقراها في قاعدة البيانات
+  // (السياسات ودوال السيرفر). الشاشة بتحفظ المفاتيح دي في admin_permissions،
+  // ومفيش مفتاح مخترع هنا.
+  var TEAM_SECTIONS = {
+    gyms: 'الجيمات والحجوزات',
+    bookings: 'الحجوزات',
+    receipts: 'الإيصالات والمدفوعات',
+    commission: 'العمولات',
+    prices: 'الأسعار والباقات',
+    switches: 'مفاتيح الخدمات',
+    users: 'المستخدمون',
+    tickets: 'تذاكر الدعم',
+    broadcast: 'إشعار عام',
+    earnings: 'أرباح التطبيق',
+    audit: 'سجل العمليات',
+    assistants: 'المساعدون'
+  };
+  // كل شاشة في اللوحة بتنتمي لقسم واحد. الأدمن المساعد مايشوفش غير شاشات
+  // الأقسام اللي متعلمة له.
+  var VIEW_SECTION = {
+    gyms: 'gyms', gympoints: 'gyms', governorates: 'gyms', areas: 'gyms', ratings: 'gyms',
+    members: 'users', users: 'users',
+    bookings: 'bookings',
+    wallets: 'receipts', payments: 'receipts', settings: 'receipts',
+    presence: 'audit', violations: 'audit',
+    commission: 'commission', prices: 'prices', ads: 'prices',
+    switches: 'switches', services: 'switches', periods: 'switches',
+    support: 'tickets', queues: 'tickets', ops: 'tickets',
+    broadcast: 'broadcast', reports: 'earnings', audit: 'audit',
+    team: 'assistants'
+  };
+  // null = مفيش تقييد (أدمن عام)، أو مصفوفة أقسام الأدمن المساعد
+  var MY_SECTIONS = null;
+  var SECTIONS_LOADED = false;
   var IS_MAIN = null; // null = لسه بنسأل، false = أدمن مساعد، true = الأدمن العام
   var RESOLVED_UID = null; // الحساب اللي قريتله الصلاحية (عشان لو اتغير الحساب نقرا تاني)
   // اسم اللي داخل ودوره — بيتقروا من نفس صف profiles اللي بنقرا منه الصلاحية،
@@ -157,9 +191,26 @@
       switches: function () { return switchesView(); },
       periods: function () { return periodsView(); },
       services: function () { return servicesView(); },
+      team: function () { return teamView(); },
       broadcast: function () { return broadcastsView(); }
     };
     window.go = async function (name, opts) {
+      if (!sectionAllowed(name)) {
+        var host0 = document.getElementById('view');
+        if (host0) {
+          host0.innerHTML = '';
+          var c0 = document.createElement('div');
+          c0.className = 'card';
+          var h0 = document.createElement('h2');
+          h0.textContent = 'مش من صلاحياتك';
+          var p0 = document.createElement('p');
+          p0.className = 'muted';
+          p0.textContent = 'الشاشة دي في قسم مش متعلم ليك. لو محتاجها، الأدمن العام هو اللي بيضيفها.';
+          c0.appendChild(h0); c0.appendChild(p0); host0.appendChild(c0);
+        }
+        revealView(name);
+        return;
+      }
       if (routes[name]) {
         // الجلسة الأول: شاشة فاضية بسبب جلسة راحت مش «مفيش حاجة»
         if (typeof window.sessionOk === 'function' && !(await window.sessionOk())) {
@@ -686,6 +737,149 @@
       }
       v.appendChild(pkCard);
     }
+  }
+
+  /* ---------- الفريق والصلاحيات ----------
+     نفس نموذج قاعدة البيانات اللي كان في اللوحة القديمة (commit 9b1d6b8):
+     admin_assistants = مين في الفريق، admin_permissions = أي قسم لكل واحد.
+     كل قراءة وكتابة من دوال السيرفر team_list / team_add / team_save /
+     team_remove، وكلها main-admin بس على السيرفر — الأزرار هنا مش الحماية.
+     الأدمن المساعد بيشوف القايمة لو عنده قسم «المساعدون»، ومايقدرش يعدّل. */
+  async function teamView() {
+    var v = document.getElementById('view');
+    var el = window.el, btn = window.btn, toast = window.toast;
+    await resolveRole();
+
+    v.appendChild(el('h2', null, 'الفريق والصلاحيات'));
+    v.appendChild(el('p', 'muted',
+      'الأدمن الرئيسي بس اللي بيضيف ويعدل ويشيل. الصلاحيات متطبقة في قاعدة البيانات مش في الأزرار: ' +
+      'الأدمن المساعد مابيشوفش غير الأقسام اللي متعلمة له، والسيرفر بيرفض أي حاجة برّه صلاحياته.'));
+
+    var r = await sb.rpc('team_list');
+    if (r.error) {
+      var ec = el('div', 'card');
+      ec.appendChild(el('h2', null, 'مش قادرين نقرا الفريق'));
+      ec.appendChild(el('p', 'muted', 'السيرفر رفض القراءة: ' + String(r.error.message || r.error.details || 'خطأ مش معروف') +
+        ' — القايمة مش معروضة، وده مش إن مفيش فريق.'));
+      ec.appendChild(btn('حاول تاني', '', function () { go('team'); }));
+      v.appendChild(ec);
+      return;
+    }
+    var rows = r.data || [];
+
+    function sectionBoxes(preselected) {
+      var wrap = el('div');
+      var boxes = {};
+      Object.keys(TEAM_SECTIONS).forEach(function (k) {
+        var lab = document.createElement('label');
+        lab.style.display = 'flex';
+        lab.style.alignItems = 'center';
+        lab.style.gap = '6px';
+        lab.style.margin = '2px 0';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = (preselected || []).indexOf(k) !== -1;
+        boxes[k] = cb;
+        lab.appendChild(cb);
+        lab.appendChild(el('span', null, TEAM_SECTIONS[k]));
+        wrap.appendChild(lab);
+      });
+      return { el: wrap, boxes: boxes };
+    }
+
+    if (IS_MAIN === true) {
+      var add = el('div', 'card');
+      add.appendChild(el('h3', null, 'ضيف واحد للفريق'));
+      add.appendChild(el('p', 'muted', 'الإيميل لازم يكون حساب مسجل في المنصة بالفعل. لو مش مسجل، الحساب بيتعمل من التطبيق الأول.'));
+      add.appendChild(el('label', null, 'الإيميل'));
+      var eIn = document.createElement('input');
+      eIn.type = 'email';
+      eIn.dir = 'ltr';
+      eIn.placeholder = 'name@example.com';
+      add.appendChild(eIn);
+      add.appendChild(el('label', null, 'الاسم'));
+      var nIn = document.createElement('input');
+      nIn.type = 'text';
+      add.appendChild(nIn);
+      add.appendChild(el('p', 'muted', 'الأقسام المسموحة'));
+      var addBoxes = sectionBoxes([]);
+      add.appendChild(addBoxes.el);
+      add.appendChild(btn('أضف', 'primary', async function () {
+        var email = String(eIn.value || '').trim();
+        if (!email) { toast('اكتب الإيميل.', true); return; }
+        var secs = Object.keys(addBoxes.boxes).filter(function (k) { return addBoxes.boxes[k].checked; });
+        var res = await sb.rpc('team_add', { p_email: email, p_name: String(nIn.value || '').trim(), p_sections: secs });
+        if (res.error) { toast('السيرفر رفض الإضافة: ' + String(res.error.message || ''), true); return; }
+        var back = await sb.rpc('team_list');
+        var got = (back.data || []).filter(function (x) { return String(x.email || '').toLowerCase() === email.toLowerCase(); });
+        if (!got.length) { toast('الإضافة مش ظاهرة في القراءة التانية — راجع القايمة.', true); return; }
+        var savedSecs = (got[0].sections || []).slice().sort().join(',');
+        if (savedSecs !== secs.slice().sort().join(',')) { toast('السيرفر حفظ أقسام مختلفة: ' + (savedSecs || 'ولا قسم'), true); return; }
+        toast('اتضاف: ' + (got[0].email || email) + ' — ' + (secs.length ? secs.length + ' قسم' : 'ولا قسم'));
+        go('team');
+      }));
+      v.appendChild(add);
+    }
+
+    var listCard = el('div', 'card');
+    listCard.appendChild(el('h2', null, 'الفريق — ' + rows.length));
+    if (!rows.length) {
+      listCard.appendChild(el('p', 'muted', 'القراءة رجعت فاضية: مفيش حد متسجل في الفريق دلوقتي. أضف أول واحد من فوق.'));
+    }
+    rows.forEach(function (x) {
+      var on = x.active !== false;
+      var secs = x.sections || [];
+      var isMainRow = x.main_admin === true;
+      var card = el('div', 'card');
+      card.appendChild(el('h3', null, (x.name || x.email || x.user_id) + (isMainRow ? ' — الأدمن العام' : '')));
+      card.appendChild(el('p', 'muted',
+        'الإيميل: ' + (x.email || '—') + '\n' +
+        'الأقسام: ' + (secs.length ? secs.map(function (k) { return TEAM_SECTIONS[k] || k; }).join('، ') : 'ولا قسم') + '\n' +
+        'آخر دخول: ' + (x.last_sign_in_at ? String(x.last_sign_in_at).slice(0, 16).replace('T', ' ') : '—')));
+      if (IS_MAIN === true && !isMainRow) {
+        var boxes = sectionBoxes(secs);
+        card.appendChild(boxes.el);
+        var acts = el('div', 'row');
+        acts.style.gap = '6px';
+        acts.appendChild(btn('حفظ الصلاحيات', '', async function () {
+          var want = Object.keys(boxes.boxes).filter(function (k) { return boxes.boxes[k].checked; });
+          var res = await sb.rpc('team_save', { p_user_id: x.user_id, p_name: x.name || '', p_active: on, p_sections: want });
+          if (res.error) { toast('السيرفر رفض: ' + String(res.error.message || ''), true); return; }
+          var back = await sb.rpc('team_list');
+          var got = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
+          if (!got.length) { toast('التغيير مش ظاهر في القراءة التانية.', true); return; }
+          var savedSecs = (got[0].sections || []).slice().sort().join(',');
+          if (savedSecs !== want.slice().sort().join(',')) { toast('السيرفر حفظ أقسام مختلفة: ' + (savedSecs || 'ولا قسم'), true); return; }
+          toast('اتحفظت: ' + (x.email || '') + ' — ' + (want.length ? want.length + ' قسم' : 'ولا قسم'));
+          go('team');
+        }));
+        acts.appendChild(btn(on ? 'إيقاف' : 'تشغيل', on ? 'no' : 'ok', async function () {
+          var res = await sb.rpc('team_save', { p_user_id: x.user_id, p_name: x.name || '', p_active: !on, p_sections: secs });
+          if (res.error) { toast('السيرفر رفض: ' + String(res.error.message || ''), true); return; }
+          var back = await sb.rpc('team_list');
+          var got = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
+          if (!got.length) { toast('مش قادرين نتأكد من التغيير.', true); return; }
+          if (Boolean(got[0].active) !== !on) { toast('السيرفر رجع حالة مختلفة — راجع القايمة.', true); return; }
+          toast((!on ? 'اتفتح: ' : 'اتقفل: ') + (x.email || ''));
+          go('team');
+        }));
+        acts.appendChild(btn('شيل', 'no', async function () {
+          var res = await sb.rpc('team_remove', { p_user_id: x.user_id });
+          if (res.error) { toast('السيرفر رفض الشيل: ' + String(res.error.message || ''), true); return; }
+          var back = await sb.rpc('team_list');
+          var still = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
+          if (still.length) { toast('الصف لسه موجود بعد الشيل — راجع القايمة.', true); return; }
+          toast('اتشال: ' + (x.email || ''));
+          go('team');
+        }));
+        card.appendChild(acts);
+      } else if (!isMainRow) {
+        card.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس — الصلاحيات فوق للعرض.'));
+      }
+      card.appendChild(el('p', 'muted', on ? 'الحساب شغال.' : 'الحساب متوقف — مابيشوفش ولا شاشة.'));
+      listCard.appendChild(card);
+    });
+    v.appendChild(listCard);
   }
 
   /* ---------- تذاكر الدعم ----------
@@ -1948,6 +2142,55 @@
     box.classList.remove('hidden');
   }
 
+  // الأقسام اللي الحساب ده مسموح له بيها، من admin_permissions نفسه.
+  // الأدمن العام (main_admin) مش متقيد بحاجة. الأدمن المساعد اللي مش active
+  // أو مش مسجل في admin_assistants = ولا قسم.
+  async function loadMySections() {
+    if (IS_MAIN === true) { MY_SECTIONS = null; SECTIONS_LOADED = true; return; }
+    MY_SECTIONS = [];
+    try {
+      var s = await sb.auth.getSession();
+      var uid = s && s.data && s.data.session && s.data.session.user && s.data.session.user.id;
+      if (uid) {
+        var a = await sb.from('admin_assistants').select('user_id,active').eq('user_id', uid).maybeSingle();
+        var active = !!(a && a.data && a.data.active !== false);
+        var pr = await sb.from('admin_permissions').select('section,allowed').eq('user_id', uid);
+        if (active && !pr.error) {
+          MY_SECTIONS = (pr.data || [])
+            .filter(function (x) { return x.allowed !== false; })
+            .map(function (x) { return String(x.section); });
+        }
+      }
+    } catch (e) { MY_SECTIONS = []; }
+    SECTIONS_LOADED = true;
+  }
+
+  function sectionAllowed(name) {
+    if (IS_MAIN === true) return true;
+    var sec = VIEW_SECTION[name];
+    if (!sec) return true;                 // زي «كلمة السر»: شاشة الحساب نفسه
+    if (!SECTIONS_LOADED) return false;    // لسه بنقرا: مابنفتحش شاشة قبل ما نعرف
+    return (MY_SECTIONS || []).indexOf(sec) !== -1;
+  }
+
+  // الشاشات اللي مش من أقسامه بتختفي من الشريط نفسه، والمجموعة اللي كلها
+  // مخفية بتختفي معاها.
+  function applySectionGate() {
+    try {
+      var navs = document.querySelectorAll('.nav[data-view]');
+      Array.prototype.forEach.call(navs, function (b) {
+        b.style.display = sectionAllowed(b.dataset.view) ? '' : 'none';
+      });
+      var groups = document.querySelectorAll('.navgroup');
+      Array.prototype.forEach.call(groups, function (g) {
+        var any = Array.prototype.some.call(g.querySelectorAll('.nav[data-view]'), function (b) {
+          return b.style.display !== 'none';
+        });
+        g.style.display = any ? '' : 'none';
+      });
+    } catch (e) {}
+  }
+
   async function resolveRole() {
     try {
       var s = await sb.auth.getSession();
@@ -1964,6 +2207,8 @@
       WHO_NAME = (r && r.data && r.data.full_name) || meta.full_name || meta.name || null;
       WHO_ROLE = (r && r.data && r.data.role) || null;
       paintWho();
+      await loadMySections();
+      applySectionGate();
       enforce();
     } catch (e) {
       // لو القراءة فشلت، مفيش إخفاء — السيرفر لسه بيرفض الحفظ — والشيب بتفضل فاضية
