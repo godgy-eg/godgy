@@ -41,7 +41,7 @@
   // الأقسام اللي متعلمة له.
   var VIEW_SECTION = {
     gyms: 'gyms', gympoints: 'gyms', governorates: 'gyms', areas: 'gyms', ratings: 'gyms',
-    members: 'users', users: 'users',
+    members: 'users', users: 'users', freesale: 'gyms',
     bookings: 'bookings',
     wallets: 'receipts', payments: 'receipts', settings: 'receipts',
     presence: 'audit', violations: 'audit',
@@ -2181,6 +2181,15 @@
       Array.prototype.forEach.call(navs, function (b) {
         b.style.display = sectionAllowed(b.dataset.view) ? '' : 'none';
       });
+      // الشاشة اللي فتحت مش من أقسامه؟ بنوديه على أول شاشة مسموحة بدل ما
+      // يقف على «مش من صلاحياتك» وهو لسه داخل.
+      try {
+        var active = document.querySelector('.nav[data-view].on, .nav[data-view].active, .nav[data-view][aria-current="page"]');
+        if (active && active.style.display === 'none') {
+          var first = Array.prototype.find.call(document.querySelectorAll('.nav[data-view]'), function (b) { return b.style.display !== 'none'; });
+          if (first) first.click();
+        }
+      } catch (e) {}
       var groups = document.querySelectorAll('.navgroup');
       Array.prototype.forEach.call(groups, function (g) {
         var any = Array.prototype.some.call(g.querySelectorAll('.nav[data-view]'), function (b) {
