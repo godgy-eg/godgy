@@ -944,7 +944,7 @@
      فبنقرا الأعمدة القديمة وبصنّف الأنواع المميزة بقايمة معروفة. الشاشة تفضل
      شغالة في الحالتين، و«مش قادر أقرا» بتفضل مختلفة عن «مفيش صفوف». */
   var FEATURE_KINDS = ['freeze', 'resale', 'offers'];
-  var SW_SCHEMA = { category: false, days: false, checked: false, note: '' };
+  var SW_SCHEMA = { category: false, days: false, name_en: false, checked: false, note: '' };
   var LAST_ADDED_KIND = '';
   // شاشة إضافة الأنواع وشاشة الفترات اتفعّلوا: جدول period_labels وعمودي
   // category و days بقوا على السيرفر (ترحيل 16). لو السيرفر رجّع خطأ، الشاشة
@@ -963,22 +963,29 @@
   async function readSwitchRows() {
     // source: المفتاح جاي من خدمة (اتولد معاها) ولا من قايمة المنصة.
     var withSource = await sb.from('service_switches')
-      .select('kind,label,enabled,category,days,source,service_id').order('kind');
+      .select('kind,label,name_en,enabled,category,days,source,service_id').order('kind');
     if (!withSource.error) {
-      SW_SCHEMA = { category: true, days: true, checked: true, source: true, note: '' };
+      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: true, note: '' };
       return withSource.data || [];
     }
     var full = await sb.from('service_switches')
-      .select('kind,label,enabled,category,days').order('kind');
+      .select('kind,label,name_en,enabled,category,days').order('kind');
     if (!full.error) {
-      SW_SCHEMA = { category: true, days: true, checked: true, source: false, note: '' };
+      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: false, note: '' };
       return full.data || [];
+    }
+    // عمود الاسم الإنجليزي لسه مش على السيرفر؟ بنقرا من غيره بدل ما الشاشة تقع.
+    var withEn = await sb.from('service_switches')
+      .select('kind,label,enabled,category,days').order('kind');
+    if (!withEn.error) {
+      SW_SCHEMA = { category: true, days: true, name_en: false, checked: true, source: false, note: '' };
+      return withEn.data || [];
     }
     var base = await sb.from('service_switches').select('kind,label,enabled').order('kind');
     if (base.error) throw base.error;
     SW_SCHEMA = {
-      category: false, days: false, checked: true,
-      note: String((full.error && (full.error.message || full.error.details)) || (full.error && full.error.code) || '')
+      category: false, days: false, name_en: false, checked: true,
+      note: String((withEn.error && (withEn.error.message || withEn.error.details)) || (withEn.error && withEn.error.code) || '')
     };
     return base.data || [];
   }
@@ -1031,6 +1038,14 @@
     nameIn.placeholder = 'مثال: بادل';
     card.appendChild(nameIn);
 
+    // الاسم الإنجليزي: اختياري. فاضي = الوضع الإنجليزي في التطبيق بيعرض العربي.
+    card.appendChild(el('label', null, 'الاسم الإنجليزي (اختياري)'));
+    var nameEnIn = document.createElement('input');
+    nameEnIn.type = 'text';
+    nameEnIn.placeholder = 'Example: Padel';
+    nameEnIn.dir = 'ltr';
+    card.appendChild(nameEnIn);
+
     card.appendChild(el('label', null, 'النوع'));
     var modeSel = document.createElement('select');
     [['visit', 'زيارة — الحجز بمرة'], ['sub', 'اشتراك — بفترة أيام']].forEach(function (o) {
@@ -1080,6 +1095,8 @@
       var key = nextKindKey(mode, rows);
       var payload = { kind: key, label: label, enabled: true, category: 'service' };
       if (days != null) payload.days = days;
+      var nameEn = cleanLabel(nameEnIn.value);
+      if (nameEn && SW_SCHEMA.name_en) payload.name_en = nameEn;
       payload.updated_at = new Date().toISOString();
 
       var res = await sb.from('service_switches').insert(payload).select();
@@ -1090,7 +1107,9 @@
       }
       // قراءة تانية: الصف اللي على السيرفر هو اللي إحنا بعتاه؟
       var rb = await sb.from('service_switches')
-        .select('kind,label,enabled,category,days').eq('kind', key).maybeSingle();
+        .select(SW_SCHEMA.name_en
+          ? 'kind,label,name_en,enabled,category,days'
+          : 'kind,label,enabled,category,days').eq('kind', key).maybeSingle();
       if (rb.error || !rb.data) {
         toast('الصف مش ظاهر في القراءة التانية — راجع القايمة قبل ما تعتمد.', true);
         return;
@@ -1182,8 +1201,36 @@
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
         'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
         (own == null ? ' (العامة)' : '') + '\n' + blast(r.kind) +
-        (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
+        (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '') +
+        (SW_SCHEMA.name_en ? '\nالإنجليزي: ' + (r.name_en || '— (هيرجع للعربي)') : '');
       var acts = [];
+
+      // الاسم الإنجليزي لنوع الخدمة: الأدمن العام بس. فاضي = الوضع الإنجليزي بيرجع للعربي.
+      if (IS_MAIN === true && SW_SCHEMA.name_en) {
+        var enWrap = el('div', 'row');
+        enWrap.style.gap = '6px';
+        var enIn = document.createElement('input');
+        enIn.type = 'text';
+        enIn.dir = 'ltr';
+        enIn.style.width = '150px';
+        enIn.placeholder = 'English name';
+        enIn.value = r.name_en || '';
+        enWrap.appendChild(enIn);
+        enWrap.appendChild(btn('حفظ الإنجليزي', '', async function () {
+          var val = cleanLabel(enIn.value);
+          var up = await sb.from('service_switches')
+            .update({ name_en: val || null, updated_at: new Date().toISOString() })
+            .eq('kind', r.kind).select('kind,name_en');
+          if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
+          if (!up.data || !up.data.length) { toast('السيرفر ما حفظش الاسم الإنجليزي.', true); return; }
+          if (String(up.data[0].name_en || '') !== val) {
+            toast('السيرفر حفظ قيمة مختلفة: ' + (up.data[0].name_en || '—'), true); return;
+          }
+          toast('الإنجليزي بقى: ' + (val || '— (هيرجع للعربي)'));
+          go('switches');
+        }));
+        acts.push(enWrap);
+      }
 
 
       acts.push(btn(r.enabled ? 'إيقاف' : 'تفعيل', r.enabled ? 'no' : 'primary', async function () {
@@ -2068,9 +2115,12 @@
   }
 
   async function readPeriodRows() {
-    var r = await sb.from('period_labels').select('id,label,position,active').order('position');
-    if (r.error) return { rows: null, err: r.error, missing: periodTableMissing(r.error) };
-    return { rows: r.data || [], err: null, missing: false };
+    var r = await sb.from('period_labels').select('id,label,name_en,position,active').order('position');
+    if (!r.error) return { rows: r.data || [], err: null, missing: false };
+    // عمود الاسم الإنجليزي لسه مش على السيرفر؟ بنقرا من غيره بدل ما الشاشة تقع.
+    var r2 = await sb.from('period_labels').select('id,label,position,active').order('position');
+    if (r2.error) return { rows: null, err: r.error, missing: periodTableMissing(r.error) };
+    return { rows: r2.data || [], err: null, missing: false };
   }
 
   /* ---------- الخدمات: الأدمن بيعملها، صاحب الجيم بيظبطها ----------
@@ -2264,6 +2314,14 @@
     nameIn.type = 'text';
     nameIn.placeholder = 'مثال: بادل';
     addCard.appendChild(nameIn);
+
+    // الاسم الإنجليزي للفترة: اختياري. فاضي = الوضع الإنجليزي بيعرض العربي.
+    addCard.appendChild(el('label', null, 'الاسم الإنجليزي (اختياري)'));
+    var nameEnIn = document.createElement('input');
+    nameEnIn.type = 'text';
+    nameEnIn.dir = 'ltr';
+    nameEnIn.placeholder = 'Example: Padel';
+    addCard.appendChild(nameEnIn);
     var addOut = el('p', 'muted', '');
     addOut.style.margin = '8px 0 0';
     if (IS_MAIN !== true) {
@@ -2278,10 +2336,10 @@
         var maxPos = 0;
         rows.forEach(function (r) { maxPos = Math.max(maxPos, Number(r.position) || 0); });
         var res = await sb.from('period_labels')
-          .insert({ label: label, position: maxPos + 1, active: true }).select();
+          .insert({ label: label, name_en: cleanLabel(nameEnIn.value) || null, position: maxPos + 1, active: true }).select();
         if (res.error) { toast('السيرفر رفض الإضافة: ' + res.error.message, true); return; }
         if (!res.data || !res.data.length) { toast('السيرفر ما رجّعش صف بعد الإضافة — الإضافة مش مؤكدة.', true); return; }
-        var rb = await sb.from('period_labels').select('id,label,position,active').eq('label', label);
+        var rb = await sb.from('period_labels').select('id,label,name_en,position,active').eq('label', label);
         if (rb.error || !rb.data || !rb.data.length) {
           toast('الفترة مش ظاهرة في القراءة التانية — راجع القايمة قبل ما تعتمد.', true);
           return;
@@ -2361,6 +2419,30 @@
         }));
         acts.push(wrap);
 
+        // الاسم الإنجليزي: فاضي = الوضع الإنجليزي بيرجع للعربي.
+        var enWrap = el('div', 'row');
+        enWrap.style.gap = '6px';
+        var rinEn = document.createElement('input');
+        rinEn.type = 'text';
+        rinEn.dir = 'ltr';
+        rinEn.style.width = '150px';
+        rinEn.placeholder = 'English name';
+        rinEn.value = r.name_en || '';
+        enWrap.appendChild(rinEn);
+        enWrap.appendChild(btn('حفظ الإنجليزي', '', async function () {
+          var val = cleanLabel(rinEn.value);
+          var up = await sb.from('period_labels')
+            .update({ name_en: val || null }).eq('id', r.id).select('id,name_en');
+          if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
+          if (!up.data || !up.data.length) { toast('السيرفر ما حفظش الاسم الإنجليزي.', true); return; }
+          if (String(up.data[0].name_en || '') !== val) {
+            toast('السيرفر حفظ قيمة مختلفة: ' + (up.data[0].name_en || '—'), true); return;
+          }
+          toast('الإنجليزي بقى: ' + (val || '— (هيرجع للعربي)'));
+          go('periods');
+        }));
+        acts.push(enWrap);
+
         acts.push(btn(on ? 'إخفاء' : 'إظهار', on ? 'no' : 'ok', async function () {
           var up = await sb.from('period_labels').update({ active: !on }).eq('id', r.id).select();
           if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
@@ -2401,7 +2483,8 @@
         }
       }
       list.appendChild(item(r.label || '(بدون اسم)',
-        'الترتيب في التطبيق: ' + (idx + 1) + '\n' + (on ? 'ظاهرة في التطبيق' : 'مخفية — مش هتظهر لصاحب الجيم'),
+        'الترتيب في التطبيق: ' + (idx + 1) + '\n' + (on ? 'ظاهرة في التطبيق' : 'مخفية — مش هتظهر لصاحب الجيم') +
+        '\nالإنجليزي: ' + (r.name_en || '— (هيرجع للعربي)'),
         { text: on ? 'ظاهرة' : 'مخفية', cls: on ? 'ok' : 'no' }, acts));
     });
     listCard.appendChild(list);
