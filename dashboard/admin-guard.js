@@ -780,8 +780,10 @@
         cb.type = 'checkbox';
         cb.checked = (preselected || []).indexOf(k) !== -1;
         boxes[k] = cb;
+        var sp = el('span', null, TEAM_SECTIONS[k]);
+        sp.style.whiteSpace = 'nowrap';
         lab.appendChild(cb);
-        lab.appendChild(el('span', null, TEAM_SECTIONS[k]));
+        lab.appendChild(sp);
         wrap.appendChild(lab);
       });
       return { el: wrap, boxes: boxes };
