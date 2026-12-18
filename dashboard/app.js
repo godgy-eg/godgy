@@ -568,9 +568,18 @@ async function boot() {
       return;
     }
     // صاحب الجيم بيشوف منطقته الخاصة، والأدمن بيشوف شاشات الإدارة زي ما هي.
+    // استثناء واحد: صاحب جيم متسجل في فريق الإدارة (admin_assistants وشغال)
+    // بيدخل شاشات الإدارة — والأقسام اللي متعلمة له بس هي اللي بتظهر له.
     if (prof.role === 'owner') {
-      startOwner(prof);
-      return;
+      let asst = null;
+      try {
+        const a = await sb.from('admin_assistants').select('user_id,active').eq('user_id', data.session.user.id).maybeSingle();
+        asst = (a && a.data && a.data.active !== false) ? a.data : null;
+      } catch (e) { asst = null; }
+      if (!asst) {
+        startOwner(prof);
+        return;
+      }
     }
     showApp();
   } else {
@@ -948,7 +957,6 @@ async function go(name, opts) {
       queues: () => queuesView(opts || {}),
       wallets: () => walletsView(opts || {}),
       freesale: () => freesaleView(opts || {}),
-      resales: () => resalesView(opts || {}),
       payments: paymentsView,
       ratings: ratingsView,
       commission: commissionView,
@@ -3364,26 +3372,8 @@ async function freesaleView(opts) {
   const freezes = await q('freezes', (r) => r.order('created_at', { ascending: false }).limit(500));
   const resales = await q('resales', (r) => r.order('created_at', { ascending: false }).limit(500));
   const subs = await q('subscriptions');
-  const purchases = await q('resale_purchases', (r) => r.order('created_at', { ascending: false }).limit(500));
-  const charges = await q('commissions', (r) => r.order('created_at', { ascending: false }).limit(500));
-  let users = [];
-  try {
-    const { data } = await sb.rpc('admin_list_users');
-    users = data || [];
-  } catch (e) {
-    users = [];
-  }
-  const who = (id) => {
-    const u = users.find((x) => x.id === id);
-    if (!u) return String(id || '').slice(0, 8) || '—';
-    return u.full_name || u.phone || u.email || String(id).slice(0, 8);
-  };
-  const chargeFor = (refId) => charges.find((c) => c.ref_id === refId) || null;
-  const purchByResale = new Map();
-  purchases.forEach((p) => {
-    if (!purchByResale.has(p.resale_id)) purchByResale.set(p.resale_id, []);
-    purchByResale.get(p.resale_id).push(p);
-  });
+  const { data: cs } = await sb.from('commission_settings').select('*').maybeSingle();
+  const pct = cs ? Number(cs.percent || 0) : 0;
   const gymFilter = (opts && opts.gym) || '';
   const gymName = (id) => (gyms.find((g) => g.id === id) || {}).name || '—';
   const subOf = (id) => subs.find((s) => s.id === id) || {};
@@ -3393,7 +3383,9 @@ async function freesaleView(opts) {
     el(
       'p',
       'muted',
-      'كل تجميد وبيع بياخد عمولة من محفظة صاحب الجيم. رسوم التجميد بتيجي من السيرفر: سعر الاشتراك × أيام التجميد ÷ أيام الاشتراك. واللي اتخصم فعلًا بيتقرا من صف العملية نفسه (جدول العمولات) — اللوحة مابتحسبش فلوس بنفسها. تفاصيل البيع الكاملة في «إعلانات البيع».'
+      'كل تجميد وبيع بياخد عمولة من محفظة صاحب الجيم. رسوم التجميد بتيجي من السيرفر: سعر الاشتراك × أيام التجميد ÷ أيام الاشتراك. اللوحة مابتحسبش حاجة بنفسها. العمولة الحالية ' +
+        pct +
+        '% وبتتخصم كاملة للتطبيق، من غير أي تقسيم.'
     )
   );
   const chips = el('div', 'row');
@@ -3431,11 +3423,8 @@ async function freesaleView(opts) {
       lines.push('رسوم التجميد: بتتحسب وقت التحصيل من السيرفر — مفيش رقم هنا');
     } else {
       lines.push('رسوم التجميد' + (recorded ? ' (المسجل)' : ' (المتوقع)') + ': ' + money(serverFee));
-      const ch = chargeFor(f.id);
-      if (ch) {
-        lines.push('اتخصم من محفظة الجيم: ' + money(ch.app_share) + ' (نسبة ' + Number(ch.percent) + '%) — مسجّل على العملية');
-      } else {
-        lines.push('اللي هيتخصم من محفظة الجيم بيتحسب على السيرفر وقت التحصيل وبيظهر في كشف المحفظة.');
+      if (pct) {
+        lines.push('عمولة ' + pct + '% من ' + money(serverFee) + ' = ' + money(Math.round((serverFee * pct) / 100)) + ' ج.م — بتتخصم كاملة من محفظة صاحب الجيم');
       }
     }
     lines.push(stamp(f.created_at));
@@ -3450,347 +3439,24 @@ async function freesaleView(opts) {
   view.appendChild(fList);
 
   view.appendChild(el('h2', null, 'إعادة البيع — ' + rs.length));
-  view.appendChild(
-    el(
-      'p',
-      'muted',
-      'نفس أرقام شاشة «إعلانات البيع» بالحرف: السعر والتقسيم من دالة السيرفر resale_price_safe، والبيع اللي اتباع من صف الشراء المسجّل. مفيش نسبة بتتحسب هنا في المتصفح.'
-    )
-  );
   const rList = el('div', 'list');
-  for (const r of rs) {
+  rs.forEach((r) => {
     const s = subOf(r.subscription_id);
-    const m = await resaleModelOf(r, s && s.id ? s : null, purchByResale.get(r.id) || []);
-    const lines = [
-      'الجيم: ' + gymName(r.gym_id),
-      'البائع: ' + (s && s.trainee_id ? who(s.trainee_id) : s && s.buyer_name ? s.buyer_name : r.buyer_name || '—'),
-    ];
-    if (m.quote) lines.push('فاضل: ' + m.quote.days_left + ' يوم');
-    lines.push(...resaleMoneyLines(m));
-    if (m.done) {
-      const ch = chargeFor(m.done.id);
-      if (ch) lines.push('اتخصم من محفظة الجيم: ' + money(ch.app_share) + ' (نسبة ' + Number(ch.percent) + '%)');
-    }
-    lines.push(
-      m.ps.length
-        ? 'الكارت: ' + who(m.ps[0].buyer_id) + ' • ' + resaleIntentAr(m.ps[0].intent) + ' • ' + purStAr(m.ps[0].status)
-        : 'الكارت: مفيش حد حاجز على الإعلان.'
-    );
-    lines.push('اتفتح: ' + stamp(r.created_at));
+    const saleTotal = Math.round((Number(r.sale_price || 0) * pct) / 100);
     rList.appendChild(
       item(
-        gymName(r.gym_id) + ' — ' + ((s && s.service_name) || 'خدمة مش معروفة'),
-        lines.join('\n'),
-        { text: m.dead ? 'منتهي' : resaleStAr(m.st), cls: m.dead ? 'no' : RESALE_ST_CLS[m.st] || 'wait' }
+        (s.buyer_name || 'اشتراك') + ' — بيع بـ ' + money(r.sale_price),
+        'الجيم: ' + gymName(r.gym_id) +
+          '\nالمشتري: ' + (r.buyer_name || '—') +
+          '\nالاشتراك: ' + (s.service_name || '—') + ' • كود ' + (s.code || '—') +
+          '\nالعمولة ' + pct + '% من ' + money(r.sale_price) + ' = ' + money(saleTotal) + ' ج.م — بتتخصم كاملة' +
+          '\n' + stamp(r.created_at),
+        { text: money(r.sale_price), cls: '' }
       )
     );
-  }
+  });
   if (!rs.length) rList.appendChild(el('p', 'muted', 'مفيش عمليات بيع.'));
   view.appendChild(rList);
-  const jump = el('div', 'row');
-  jump.style.marginTop = '10px';
-  jump.appendChild(btn('افتح «إعلانات البيع» — كل إعلان بحالته وقصته', '', async () => go('resales', {})));
-  view.appendChild(jump);
-}
-
-/* ---------- إعلانات إعادة البيع ----------
-   شاشة مراجعة: كل إعلان بيع اشتراك بحالته، مين حاجز عليه، والفلوس على كل
-   طرف. قراءة بس — مفيش زرار هنا بيغيّر إعلان ولا شراء.
-   كل رقم فلوس جاي من السيرفر: resale_price_safe بترجّع السعر التقريبي ونصيب
-   كل طرف، والإعلان اللي اتباع بنقرا الأرقام المسجّلة على الشراء نفسه.
-   اللوحة مابتحسبش فلوس بنفسها، ومابتعرضش رقم مخترع لو السيرفر مردّش. */
-const RESALE_ST_AR = { pending: 'مستني النشر', active: 'معروض', sold: 'اتباع', canceled: 'اتلغى' };
-const RESALE_ST_CLS = { pending: 'wait', active: 'ok', sold: 'wait', canceled: 'no' };
-const resaleStAr = (s) => RESALE_ST_AR[String(s || '').toLowerCase()] || s || '—';
-const PUR_ST_AR = {
-  pending: 'كارت شغال',
-  held: 'محتجز',
-  paid: 'مدفوع',
-  completed: 'اتأكد',
-  canceled: 'اتلغى',
-  expired: 'انتهت صلاحيته',
-};
-const purStAr = (s) => PUR_ST_AR[String(s || '').toLowerCase()] || s || '—';
-const purStCls = (s) => {
-  const v = String(s || '').toLowerCase();
-  if (v === 'completed') return 'ok';
-  if (v === 'canceled' || v === 'expired') return 'no';
-  return 'wait';
-};
-const RESALE_INTENT_AR = { buy: 'شراء', visit: 'زيارة' };
-const resaleIntentAr = (i) => RESALE_INTENT_AR[String(i || '').toLowerCase()] || i || '—';
-
-function resaleMoneyLines(m) {
-    if (m.done) {
-      const p = m.done;
-      return [
-        'السعر اللي اتحسب: ' + money(p.sale_price) + ' — ' + (p.days_sold || '—') + ' يوم',
-        'المشتري دفع: ' + money(p.buyer_total) + ' كاش في الجيم',
-        'البائع خد: ' + money(p.seller_net),
-        'نصيب التطبيق: ' + money(p.app_share) + ' — من محفظة الجيم',
-        'نصيب الجيم: ' + money(p.gym_share),
-      ];
-    }
-    const listed = ['سعر الإعلان: ' + money(m.r.sale_price) + ' — ' + (m.r.days_offered == null ? '—' : m.r.days_offered) + ' يوم'];
-    if (m.st !== 'active' && m.st !== 'pending') {
-      // إعلان ملغي أو متسجل «اتباع» من غير صف شراء مكتمل: التقسيم بيتحسب
-      // على السيرفر وقت الشراء، فمفيش أرقام محفوظة نعرضها.
-      return listed.concat([
-        m.st === 'sold'
-          ? 'الإعلان متسجل «اتباع» بس مفيش صف شراء مكتمل — الأرقام مش محفوظة.'
-          : 'التقسيم (مشتري / بائع / تطبيق / جيم) بيتحسب وقت الشراء، فمفيش أرقام محفوظة لإعلان ما اتباعش.',
-      ]);
-    }
-    const q = m.quote;
-    if (q === undefined) return listed.concat(['السعر الحالي: مقدرناش نقراه من السيرفر — اضغط على الشاشة تاني.']);
-    if (q === null) {
-      return listed.concat([
-        m.s
-          ? 'السعر الحالي: السيرفر مابيسعّرش الإعلان ده — مفيش أيام متبقية في الاشتراك.'
-          : 'السعر الحالي: اشتراك الإعلان مش موجود في الجدول، فمفيش عرض يتقرا.',
-      ]);
-    }
-    if (!q) return listed.concat(['السعر الحالي: مفيش عرض من السيرفر.']);
-    return [
-      'السعر التقريبي: ' + money(q.base) + ' — ' + (q.days_sold == null ? '—' : q.days_sold) + ' يوم من ' + (q.days_left == null ? '—' : q.days_left) + ' فاضلين',
-      'المشتري بيدفع: ' + money(q.buyer_total) + ' (+' + Number(q.buyer_percent || 0) + '%)',
-      'البائع بياخد: ' + money(q.seller_net) + ' (−' + Number(q.seller_percent || 0) + '%)',
-      'نصيب التطبيق: ' + money(q.app_share) + ' (' + Number(q.app_percent || 0) + '%) — من محفظة الجيم',
-      'نصيب الجيم: ' + money(q.gym_share) + ' — كاش بيفضل معاه',
-    ];
-}
-
-// السعر من السيرفر. undefined = مقدرناش نسأل، null = السيرفر ردّ إن مفيش
-  // أيام متبقية (مش قابل للبيع)، وكائن = العرض الحالي بالأرقام.
-const RESALE_QUOTE_CACHE = new Map();
-async function resaleQuoteOf(subId, days) {
-    if (!subId) return null;
-    const key = String(subId) + '|' + (days == null ? '' : days);
-    if (RESALE_QUOTE_CACHE.has(key)) return RESALE_QUOTE_CACHE.get(key);
-    let out;
-    try {
-      const { data, error } = await sb.rpc('resale_price_safe', {
-        p_subscription_id: subId,
-        p_days: days == null ? null : Number(days),
-      });
-      out = !error && data ? data : null;
-    } catch (e) {
-      out = undefined;
-    }
-    RESALE_QUOTE_CACHE.set(key, out);
-    return out;
-}
-
-
-// الموديل الواحد للإعلان: نفس الشكل ونفس المصادر في الشاشتين، فمستحيل
-// تعرض شاشتين رقمين مختلفين لنفس البيع.
-async function resaleModelOf(r, s, ps) {
-  const st = String((r && r.status) || '').toLowerCase();
-  const list = (ps || [])
-    .slice()
-    .sort((a, b) =>
-      String(b.code_issued_at || b.created_at || '').localeCompare(
-        String(a.code_issued_at || a.created_at || '')
-      )
-    );
-  const done = list.find((p) => String(p.status || '').toLowerCase() === 'completed') || null;
-  let quote;
-  if (st === 'active' || st === 'pending') quote = await resaleQuoteOf(r.subscription_id, r.days_offered);
-  const dead = (st === 'active' || st === 'pending') && quote === null && !!s;
-  return { r: r, s: s, st: st, ps: list, done: done, quote: quote, dead: dead, key: dead ? 'expired' : st };
-}
-
-async function resalesView(opts) {
-  const gyms = await q('gyms');
-  const resales = await q('resales', (r) => r.order('created_at', { ascending: false }).limit(500));
-  const purchases = await q('resale_purchases', (r) =>
-    r.order('created_at', { ascending: false }).limit(500)
-  );
-  const subIds = Array.from(new Set(resales.map((x) => x.subscription_id).filter(Boolean))).slice(0, 300);
-  const subs = subIds.length ? await q('subscriptions', (r) => r.in('id', subIds)) : [];
-  let users = [];
-  try {
-    const { data } = await sb.rpc('admin_list_users');
-    users = data || [];
-  } catch (e) {
-    users = [];
-  }
-
-  const stFilter = (opts && opts.st) || 'all';
-  const gymFilter = (opts && opts.gym) || '';
-  const gymName = (id) => (gyms.find((g) => g.id === id) || {}).name || '—';
-  const subOf = (id) => subs.find((s) => s.id === id) || null;
-  const who = (id) => {
-    const u = users.find((x) => x.id === id);
-    if (!u) return String(id || '').slice(0, 8) || '—';
-    return u.full_name || u.phone || u.email || String(id).slice(0, 8);
-  };
-  const sellerName = (r, s) => {
-    if (s && s.trainee_id) {
-      const n = who(s.trainee_id);
-      if (n && n !== '—') return n;
-    }
-    return (s && s.buyer_name) || r.buyer_name || '—';
-  };
-  const byResale = new Map();
-  purchases.forEach((p) => {
-    if (!byResale.has(p.resale_id)) byResale.set(p.resale_id, []);
-    byResale.get(p.resale_id).push(p);
-  });
-
-
-  view.appendChild(el('h2', null, 'إعلانات إعادة البيع'));
-  view.appendChild(
-    el(
-      'p',
-      'muted',
-      'كل إعلان بيع اشتراك: مين باع، فاضل كام يوم، والفلوس على كل طرف. الشاشة دي للمراجعة بس — مفيش زرار هنا بيغيّر إعلان ولا شراء.'
-    )
-  );
-
-  const models = [];
-  for (const r of resales) {
-    models.push(await resaleModelOf(r, subOf(r.subscription_id), byResale.get(r.id) || []));
-  }
-
-  const gymRows = gymFilter ? models.filter((m) => m.r.gym_id === gymFilter) : models;
-  const countOf = (k) => gymRows.filter((m) => m.key === k).length;
-  const chip = (label, key, n) =>
-    btn(label + ' (' + n + ')', stFilter === key ? 'ok' : '', async () =>
-      go('resales', { st: key, gym: gymFilter })
-    );
-  const stChips = [
-    chip('الكل', 'all', gymRows.length),
-    chip('معروض', 'active', countOf('active')),
-    chip('اتباع', 'sold', countOf('sold')),
-    chip('اتلغى', 'canceled', countOf('canceled')),
-    chip('منتهي', 'expired', countOf('expired')),
-  ];
-  if (countOf('pending')) stChips.push(chip('مستني النشر', 'pending', countOf('pending')));
-  view.appendChild(filterRow('الحالة', stChips));
-
-  const gymChips = [btn('كل الجيمات', gymFilter === '' ? 'ok' : '', async () => go('resales', { st: stFilter, gym: '' }))];
-  gyms.forEach((g) =>
-    gymChips.push(btn(g.name, gymFilter === g.id ? 'ok' : '', async () => go('resales', { st: stFilter, gym: g.id })))
-  );
-  view.appendChild(filterRow('الجيم', gymChips));
-
-  if (countOf('expired')) {
-    view.appendChild(
-      el(
-        'p',
-        'muted',
-        '«منتهي» مش حالة مكتوبة في الجدول: ده إعلان لسه معروض بس الاشتراك خلصت أيامه، فالسيرفر مابيسعّرش الشراء — يعني مش قابل للبيع لحد ما يتلغى.'
-      )
-    );
-  }
-
-  const rows = stFilter === 'all' ? gymRows : gymRows.filter((m) => m.key === stFilter);
-  // العدّاد بيظهر بس لما فيه صفوف؛ الشاشة الفاضية ليها رسالة واحدة تحت،
-  // عشان ما نقولش «مفيش» مرتين ورا بعض.
-  if (rows.length) {
-    view.appendChild(el('p', 'muted', rows.length + ' إعلان' + (gymFilter ? ' في الجيم ده' : '')));
-  }
-
-  // الفلوس: للإعلان اللي اتباع بنقرا الشراء اللي اتأكد (السيرفر كتب فيه
-  // الأرقام النهائية)، وللمعروض بنقرا عرض السيرفر الحالي.
-  const moneyLines = resaleMoneyLines;
-
-  const cardLine = (p) => {
-    const st = String(p.status || '').toLowerCase();
-    const bits = [
-      who(p.buyer_id),
-      resaleIntentAr(p.intent),
-      purStAr(st),
-      'كود ' + (p.code || '—'),
-    ];
-    if (p.code_expires_at) bits.push((st === 'pending' ? 'بينتهي ' : 'كان بينتهي ') + stamp(p.code_expires_at));
-    if (st === 'completed') bits.push('اتأكد ' + stamp(p.confirmed_at));
-    return bits.join(' • ');
-  };
-
-  const storyOf = (m) => {
-    const s = m.s || {};
-    const lines = [];
-    lines.push('الإعلان اتفتح: ' + stamp(m.r.created_at));
-    lines.push('الحالة في الجدول: ' + resaleStAr(m.st) + (m.dead ? ' — والاشتراك خلصت أيامه' : ''));
-    lines.push(
-      'الاشتراك: ' + (s.service_name || '—') +
-        ' • ' + (s.days == null ? '—' : s.days) + ' يوم' +
-        ' • سعر ' + money(s.price) +
-        (s.period_label ? ' • ' + s.period_label : '')
-    );
-    lines.push('البائع: ' + sellerName(m.r, s) + (s.status ? ' • حالة الاشتراك: ' + statusAr(s.status) : ''));
-    if (m.quote) lines.push('فاضل من الاشتراك: ' + m.quote.days_left + ' يوم');
-    lines.push('اتعرض للبيع: ' + (m.r.days_offered == null ? '—' : m.r.days_offered) + ' يوم بسعر ' + money(m.r.sale_price) + ' وقت الإعلان');
-    lines.push('');
-    lines.push(...moneyLines(m));
-    lines.push('');
-    if (!m.ps.length) {
-      lines.push('مفيش حد طلب كارت على الإعلان ده.');
-    } else {
-      lines.push('الكروت (' + m.ps.length + '):');
-      m.ps.forEach((p, i) => {
-        lines.push('  ' + (i + 1) + '. ' + cardLine(p));
-        const quoted = p.quoted_buyer_total != null ? p.quoted_buyer_total : null;
-        if (quoted != null && p.charged_buyer_total != null && quoted !== p.charged_buyer_total) {
-          lines.push('     العرض وقت الكارت ' + money(quoted) + ' — اللي اتحصّل ' + money(p.charged_buyer_total) + ' (نزل ' + money(p.price_drop || 0) + ')');
-        }
-        if (p.status === 'completed') {
-          lines.push('     الكاش اللي اتلم في الجيم: ' + money(p.cash_amount) + ' — ' + stamp(p.cash_collected_at));
-        }
-        if (p.canceled_at) lines.push('     اتلغى: ' + stamp(p.canceled_at) + (p.canceled_reason ? ' — ' + p.canceled_reason : ''));
-      });
-    }
-    lines.push('');
-    if (m.st === 'sold') {
-      lines.push('الاشتراك انتقل للمشتري بعد ما الجيم أكّد الكود، والعمولة اتخصمت من محفظة الجيم.');
-    } else if (m.st === 'canceled') {
-      lines.push('الإعلان اتلغى من البائع، وأكواده اتوقفت. مفيش بيع حصل.');
-    } else if (m.st === 'active' && !m.dead) {
-      lines.push('الإعلان معروض في السوق، ومستني مشتري أو صاحب الجيم يأكد كود.');
-    }
-    lines.push('الشاشة دي قراءة بس — مفيش تعديل من هنا.');
-    return lines.join('\n');
-  };
-
-  const list = el('div', 'list');
-  rows.slice(0, 200).forEach((m) => {
-    const stLabel = m.dead ? 'منتهي' : resaleStAr(m.st);
-    const pill = { text: stLabel, cls: m.dead ? 'no' : RESALE_ST_CLS[m.st] || 'wait' };
-    const head = [];
-    head.push('البائع: ' + sellerName(m.r, m.s));
-    if (m.quote) head.push('فاضل: ' + m.quote.days_left + ' يوم');
-    else if (m.dead) head.push('فاضل: مفيش أيام');
-    head.push(...moneyLines(m));
-    if (m.ps.length) head.push('الكارت: ' + cardLine(m.ps[0]));
-    else head.push('الكارت: مفيش حد حاجز على الإعلان.');
-    head.push('اتفتح: ' + stamp(m.r.created_at));
-
-    const card = item(
-      gymName(m.r.gym_id) + ' — ' + ((m.s && m.s.service_name) || 'خدمة مش معروفة'),
-      head.join('\n'),
-      pill
-    );
-    const story = el('div', 's');
-    story.textContent = storyOf(m);
-    story.style.display = 'none';
-    story.style.marginTop = '8px';
-    const toggle = el('button', '', 'القصة كاملة');
-    toggle.style.width = 'auto';
-    toggle.onclick = () => {
-      story.style.display = story.style.display === 'none' ? 'block' : 'none';
-      toggle.textContent = story.style.display === 'none' ? 'القصة كاملة' : 'إخفاء القصة';
-    };
-    const bar = el('div', 'row');
-    bar.style.marginTop = '10px';
-    bar.appendChild(toggle);
-    card.appendChild(bar);
-    card.appendChild(story);
-    list.appendChild(card);
-  });
-  if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش إعلانات بيع بالفلتر ده.'));
-  view.appendChild(list);
 }
 
 /* ---------- جيم واحد: التحرير + الفروع + الفريق + الخدمات ---------- */
