@@ -1853,7 +1853,7 @@ async function commissionView() {
     list.appendChild(
       item(
         `${c.label} — ${money(c.total)}`,
-        `أساس ${money(c.base)} • العمولة ${money(c.total)} • النسبة ${c.percent}% • ${stamp(c.created_at)}`,
+        `المبلغ ${money(c.base)} • نصيب التطبيق ${money(c.app_share)} • الكاش اللى الجيم قبضه ${money(c.cash_collected)} • صافى الجيم ${money(c.gym_net)} • النسبة ${c.percent}% • ${stamp(c.created_at)}`,
         { text: kindAr(c.kind), cls: '' }
       )
     );
