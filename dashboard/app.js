@@ -4406,8 +4406,34 @@ async function gymsView(opts) {
     } else {
       acts.push(
         btn(g.enabled ? 'إيقاف الجيم' : 'تفعيل الجيم', g.enabled ? 'no' : 'ok', async () => {
+          let n = 0;
+          if (g.enabled) {
+            const today = new Date().toISOString().slice(0, 10);
+            const { count } = await sb
+              .from('bookings')
+              .select('id', { count: 'exact', head: true })
+              .eq('gym_id', g.id)
+              .in('status', ['booked', 'confirmed'])
+              .gte('visit_date', today);
+            n = count || 0;
+            if (!confirm('إيقاف ' + (g.name || 'الجيم') + '؟ هيتم إلغاء ' + n + ' حجز جاي، وأصحابهم هيوصلهم إشعار.')) return;
+          }
           const { error } = await sb.from('gyms').update({ enabled: !g.enabled }).eq('id', g.id);
           if (error) throw error;
+          if (g.enabled) {
+            let cancelled = n;
+            try {
+              const { data: aud } = await sb
+                .from('audit_logs')
+                .select('new_data')
+                .eq('action', 'gym_disabled_cancel_bookings')
+                .eq('record_id', g.id)
+                .order('created_at', { ascending: false })
+                .limit(1);
+              if (aud && aud[0] && aud[0].new_data && aud[0].new_data.cancelled != null) cancelled = aud[0].new_data.cancelled;
+            } catch (e) {}
+            toast('الجيم اتوقف، و' + cancelled + ' حجز اتلغى وأصحابهم اتبلغوا.');
+          }
           go('gyms', opts);
         })
       );
