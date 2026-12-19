@@ -1806,6 +1806,62 @@ async function commissionView() {
     })
   );
   view.appendChild(balCard);
+  // حد المديونية: أقصى مبلغ ممكن محفظة الجيم توصله بالسالب قبل ما الدخول يتقفل.
+  const capCard = el('div', 'card');
+  capCard.style.maxWidth = '560px';
+  capCard.appendChild(el('h2', null, 'حد المديونية'));
+  capCard.appendChild(
+    el(
+      'p',
+      'muted',
+      'الدخول مش بيتقفل لما رصيد المحفظة يخلص — العمولة بتتخصم والمحفظة بتبقى بالسالب والدخول بيكمل. ' +
+        'الدخول بيتقفل بس لما المديونية توصل للرقم ده. السقف اللي النظام بيسمح بيه 300 ج.م ومينفعش تعديه.'
+    )
+  );
+  capCard.appendChild(el('label', null, 'حد المديونية (ج.م)'));
+  const capIn = document.createElement('input');
+  capIn.type = 'number';
+  capIn.step = '1';
+  capIn.min = '0';
+  capIn.max = '300';
+  capIn.value = s && s.wallet_debt_cap != null ? s.wallet_debt_cap : 100;
+  capCard.appendChild(capIn);
+  capCard.appendChild(
+    el('p', 'muted', 'القيمة الحالية: ' + (s && s.wallet_debt_cap != null ? s.wallet_debt_cap + ' ج.م' : 'مش متحددة'))
+  );
+  capCard.appendChild(
+    btn('حفظ حد المديونية', 'primary', async () => {
+      const v = Number(capIn.value);
+      if (!isFinite(v) || v < 0) {
+        toast('اكتب رقم صحيح، صفر أو أكتر', true);
+        return;
+      }
+      if (v > 300) {
+        toast('حد المديونية مينفعش يعدي 300 ج.م', true);
+        return;
+      }
+      const { error } = await sb
+        .from('commission_settings')
+        .update({ wallet_debt_cap: Math.round(v), updated_at: new Date().toISOString() })
+        .eq('id', true);
+      if (error) throw error;
+      let auditNote = '';
+      try {
+        const { data: aud } = await sb
+          .from('audit_logs')
+          .select('old_data,new_data,created_at')
+          .eq('table_name', 'commission_settings')
+          .order('created_at', { ascending: false })
+          .limit(1);
+        const a = aud && aud[0];
+        if (a) auditNote = ' — اتسجل في السجل: ' + (a.old_data && a.old_data.wallet_debt_cap) + ' ← ' + (a.new_data && a.new_data.wallet_debt_cap) + ' ج.م';
+      } catch (e) {}
+      toast('حد المديونية اتحفظ: ' + Math.round(v) + ' ج.م' + auditNote);
+      go('commission');
+    })
+  );
+  view.appendChild(capCard);
+
 
   const adsCard = el('div', 'card');
   adsCard.style.maxWidth = '560px';
