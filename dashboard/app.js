@@ -302,6 +302,9 @@ const STATUS_AR = {
   done: 'خلص',
   booked: 'محجوز',
   confirmed: 'متأكد',
+  // بند ١٥: الحجز اللي عدّى يومه ولسه محجوز بيتحول «لم يحضر» على السيرفر،
+  // ومش بيتحسب في الأرباح ومفيش عليه عمولة.
+  no_show: 'لم يحضر',
   canceled: 'ملغي',
   // السيرفر بيكتب الحجز الملغي «cancelled» بحرفين l، والاشتراك «canceled»
   // بحرف واحد. من غير السطر ده، سطر «الحالة المسجلة» كان بيطبع الكلمة
@@ -315,7 +318,7 @@ const statusAr = (s) => STATUS_AR[s] || s || '—';
 const statusCls = (s) =>
   ['approved', 'published', 'done', 'confirmed', 'active'].includes(s)
     ? 'ok'
-    : ['rejected', 'canceled', 'cancelled', 'paused'].includes(s)
+    : ['rejected', 'canceled', 'cancelled', 'paused', 'no_show'].includes(s)
     ? 'no'
     : 'wait';
 
@@ -326,8 +329,9 @@ const approvalCls = (a) => (a === 'approved' ? 'ok' : a === 'rejected' ? 'no' : 
 const ROLE_AR = { trainee: 'متدرب', owner: 'صاحب جيم', admin: 'أدمن' };
 const roleAr = (r) => ROLE_AR[r] || r || '—';
 
+// بند ٢٤: كل وقت في الداش ١٢ ساعة صباحًا/مساءً وبتوقيت مصر.
 const stamp = (v) =>
-  v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short', hour12: true }) : '—';
 const dayOnly = (v) => (v ? new Date(v).toLocaleDateString('ar-EG') : '—');
 
 
@@ -1421,7 +1425,7 @@ function cairoTime(v) {
   if (!v) return '—';
   try {
     return new Date(v).toLocaleTimeString('ar-EG', {
-      timeZone: CAIRO, hour: '2-digit', minute: '2-digit',
+      timeZone: CAIRO, hour: '2-digit', minute: '2-digit', hour12: true,
     });
   } catch (e) {
     return '—';
@@ -1770,8 +1774,8 @@ async function commissionView() {
     el(
       'p',
       'muted',
-      'لما رصيد محفظة الجيم يوصل للرقم ده، بيتعرض لصاحب الجيم تنبيه إنه لازم يشحن الباقة. ' +
-        'الحجز بيتقفل خالص عند صفر، مش عند الرقم ده.'
+      'لما رصيد محفظة الجيم يوصل للرقم ده، بيوصل لصاحب الجيم تنبيه إنه لازم يشحن الباقة — إشعار وبانر، ' +
+        'والدوس عليه بيفتح شاشة الشحن. الحجز مش بيتقفل عند صفر: الفلوس بتبقى مديونية لحد ما توصل لحد المديونية تحت.'
     )
   );
   balCard.appendChild(el('label', null, 'قيمة التنبيه (ج.م)'));
@@ -1861,6 +1865,46 @@ async function commissionView() {
     })
   );
   view.appendChild(capCard);
+
+  // بند ١٠: سجل تغييرات حد المديونية وقيمة التنبيه — مين عمله وإمتى.
+  // الصفوف بيكتبها تريجر audit_commission_settings_changes على السيرفر.
+  const logCard = el('div', 'card');
+  logCard.style.maxWidth = '560px';
+  logCard.appendChild(el('h2', null, 'سجل تغييرات السقف والتنبيه'));
+  logCard.appendChild(el('p', 'muted', 'كل تغيير في حد المديونية أو قيمة التنبيه بيتسجل بمين عمله وإمتى. السجل بيتكتب من السيرفر ومش بيتعدل من الشاشة.'));
+  try {
+    const { data: rows, error: logErr } = await sb
+      .from('audit_logs')
+      .select('user_id,old_data,new_data,created_at')
+      .eq('table_name', 'commission_settings')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (logErr) throw logErr;
+    const ids = Array.from(new Set((rows || []).map((r) => r.user_id).filter(Boolean)));
+    const names = {};
+    if (ids.length) {
+      const { data: profs } = await sb.from('profiles').select('id,full_name').in('id', ids);
+      (profs || []).forEach((p) => { names[p.id] = p.full_name; });
+    }
+    const list = el('div', 'list');
+    if (!rows || !rows.length) list.appendChild(el('p', 'muted', 'مفيش تغييرات مسجلة لسه.'));
+    (rows || []).forEach((r) => {
+      const o = r.old_data || {};
+      const n = r.new_data || {};
+      const parts = [];
+      if (o.wallet_debt_cap !== n.wallet_debt_cap) {
+        parts.push('حد المديونية: ' + (o.wallet_debt_cap == null ? '—' : o.wallet_debt_cap) + ' ← ' + (n.wallet_debt_cap == null ? '—' : n.wallet_debt_cap) + ' ج.م');
+      }
+      if (o.low_balance_threshold !== n.low_balance_threshold) {
+        parts.push('قيمة التنبيه: ' + (o.low_balance_threshold == null ? '—' : o.low_balance_threshold) + ' ← ' + (n.low_balance_threshold == null ? '—' : n.low_balance_threshold) + ' ج.م');
+      }
+      list.appendChild(item((names[r.user_id] || 'حساب مش معروف') + ' — ' + stamp(r.created_at), parts.join('\n') || '—'));
+    });
+    logCard.appendChild(list);
+  } catch (e) {
+    logCard.appendChild(el('p', 'muted', 'مش قادرين نقرا السجل دلوقتي — جرّب تحديث الصفحة.'));
+  }
+  view.appendChild(logCard);
 
 
   const adsCard = el('div', 'card');

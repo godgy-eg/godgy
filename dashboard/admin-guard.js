@@ -1291,9 +1291,9 @@
   async function readSwitchRows() {
     // source: المفتاح جاي من خدمة (اتولد معاها) ولا من قايمة المنصة.
     var withSource = await sb.from('service_switches')
-      .select('kind,label,name_en,enabled,category,days,source,service_id').order('kind');
+      .select('kind,label,name_en,enabled,category,days,source,service_id,mode').order('kind');
     if (!withSource.error) {
-      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: true, note: '' };
+      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: true, mode: true, note: '' };
       return withSource.data || [];
     }
     var full = await sb.from('service_switches')
@@ -1527,6 +1527,7 @@
       var own = (pct[r.kind] != null) ? pct[r.kind] : null;
       var fromService = SW_SCHEMA.source && r.source === 'service';
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
+        'التصنيف: ' + (r.mode === 'subscription' ? 'اشتراكات' : 'حجوزات') + '\n' +
         'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
         (own == null ? ' (العامة)' : '') + '\n' + blast(r.kind) +
         (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '') +
