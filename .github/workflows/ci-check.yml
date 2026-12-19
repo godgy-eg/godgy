@@ -43,6 +43,8 @@ jobs:
             cp -r /tmp/scaffold/android ./android
           fi
 
+      # نفس اللي في build-apk: lint بتاع image_picker/firebase_core بيقع على
+      # CI (NoSuchMethodError في JavaDocParser)، والمشروع هنا بيستخدم .kts.
       - name: Skip lint
         run: |
           if [ -f android/build.gradle ]; then
@@ -56,6 +58,17 @@ jobs:
               }
           }
           GRADLE_EOF
+          elif [ -f android/build.gradle.kts ]; then
+            cat >> android/build.gradle.kts <<'KTS_EOF'
+
+          subprojects {
+              tasks.configureEach {
+                  if (name.contains("lint", ignoreCase = true)) {
+                      enabled = false
+                  }
+              }
+          }
+          KTS_EOF
           fi
 
       - name: Install packages
