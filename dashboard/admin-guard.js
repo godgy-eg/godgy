@@ -195,6 +195,7 @@
       broadcast: function () { return broadcastsView(); }
     };
     window.go = async function (name, opts) {
+      try { await resolveRole(); } catch (e) {}
       if (!sectionAllowed(name)) {
         var host0 = document.getElementById('view');
         if (host0) {
@@ -2214,7 +2215,9 @@
       if (!uid) { RESOLVED_UID = null; IS_MAIN = null; WHO_NAME = null; WHO_ROLE = null; paintWho(); return; }
       if (uid === RESOLVED_UID) { paintWho(); return; }
       var r = await sb.from('profiles').select('main_admin, role, full_name').eq('id', uid).maybeSingle();
-      RESOLVED_UID = uid;
+      if (r && r.error) {
+        r = await sb.from('profiles').select('main_admin, role, full_name').eq('id', uid).maybeSingle();
+      }
       IS_MAIN = !!(r && r.data && r.data.main_admin);
       // الاسم من صف البروفايل، ولو فاضي من بيانات حساب الدخول نفسه (جوجل/إيميل).
       // الاتنين مقروءين من الجلسة — مفيش اسم مكتوب بالإيد هنا.
@@ -2223,6 +2226,7 @@
       WHO_ROLE = (r && r.data && r.data.role) || null;
       paintWho();
       await loadMySections();
+      RESOLVED_UID = uid;
       applySectionGate();
       enforce();
     } catch (e) {
