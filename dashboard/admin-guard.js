@@ -1934,8 +1934,12 @@
     await resolveRole();
 
     var rows = [
+      { key: 'freeze_day_percent', label: 'نسبة سعر التجميد من سعر اليوم',
+        hint: 'سعر يوم التجميد = (سعر الاشتراك ÷ أيام الاشتراك) × النسبة دي. 30 يعني 30%.' },
       { key: 'freeze_app_percent', label: 'نسبة التطبيق في التجميد',
         hint: 'دي الوحيدة اللي بتخرج من محفظة الجيم.' },
+      { key: 'freeze_gym_percent', label: 'نصيب الجيم فى التجميد',
+        hint: 'بيتسجل على صف العمولة للتقارير بس — مش بيتخصم من المحفظة لأنه كاش عند الجيم.' },
       { key: 'resale_buyer_markup_percent', label: 'الزيادة على المشتري في إعادة البيع',
         hint: 'بتتضاف على سعر البيع، والمشتري بيدفعها كاش في الجيم.' },
       { key: 'resale_seller_deduction_percent', label: 'الخصم من البائع في إعادة البيع',
@@ -1977,12 +1981,15 @@
       var holds = buyer - seller;
       function bad(v) { return !isFinite(v) || v < 0 || v > 100; }
       var out = {
+        freeze_day_percent: 'مثال: اشتراك 600 ج.م في شهر 30 يوم — سعر اليوم 20 ج.م، ويوم التجميد ' + money(rnd(20 * pctOf('freeze_day_percent') / 100)) + '.',
         freeze_app_percent: 'مثال: اشتراك 300 ج.م في شهر 30 يوم و6 أيام تجميد = 60 ج.م. التطبيق بياخد ' + money(rnd(fbase * fa / 100)) + ' من محفظة الجيم.',
+        freeze_gym_percent: 'نفس المثال: نصيب الجيم ' + money(rnd(fbase * pctOf('freeze_gym_percent') / 100)) + ' — بيتسجل في صف العمولة، ومش بيتخصم من المحفظة.',
         resale_buyer_markup_percent: 'مثال: بيع بـ 500 ج.م — المشتري بيدفع ' + money(buyer) + '.',
         resale_seller_deduction_percent: 'نفس المثال: البائع بياخد ' + money(seller) + '.',
         resale_app_percent: 'نفس المثال: التطبيق بياخد ' + money(appCharge) + ' من محفظة الجيم؛ الجيم بيمسك ' + money(holds) + ' كاش وبيفضل معاه ' + money(holds - appCharge) + '.'
       };
       var vals = {
+        freeze_day_percent: pctOf('freeze_day_percent'), freeze_gym_percent: pctOf('freeze_gym_percent'),
         freeze_app_percent: fa, resale_buyer_markup_percent: bm,
         resale_seller_deduction_percent: sd, resale_app_percent: ap
       };
@@ -1996,7 +2003,7 @@
 
     var frag = document.createDocumentFragment();
     var card = el('div', 'card');
-    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — أربعة أرقام'));
+    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — ستة أرقام'));
     card.appendChild(el('p', 'muted',
       'التجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، والتطبيق بياخد نسبته من محفظة الجيم. ' +
       'إعادة البيع: المشتري بيدفع سعر البيع + زيادته، والبائع بياخد سعر البيع − خصمه، والجيم بيمسك الفرق كاش، ' +
