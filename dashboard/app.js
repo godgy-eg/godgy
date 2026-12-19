@@ -3038,7 +3038,7 @@ function subCard(s, gyms, freezes) {
           : n === 2
           ? ' • الغياب الجاي بيقفل الحجز أسبوع'
           : '');
-      if (n > 0 || (ns && ns.blocked)) {
+      if (n >= 0) {
         const noteIn = document.createElement('input');
         noteIn.type = 'text';
         noteIn.placeholder = 'سبب المسح (اختياري)';
