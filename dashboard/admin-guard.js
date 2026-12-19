@@ -54,6 +54,8 @@
   // null = مفيش تقييد (أدمن عام)، أو مصفوفة أقسام الأدمن المساعد
   var MY_SECTIONS = null;
   var SECTIONS_LOADED = false;
+  // القراءة نفسها فشلت (نت قطع) — مش معناها إن مفيش صلاحية
+  var ROLE_READ_FAILED = false;
   var IS_MAIN = null; // null = لسه بنسأل، false = أدمن مساعد، true = الأدمن العام
   var RESOLVED_UID = null; // الحساب اللي قريتله الصلاحية (عشان لو اتغير الحساب نقرا تاني)
   // اسم اللي داخل ودوره — بيتقروا من نفس صف profiles اللي بنقرا منه الصلاحية،
@@ -203,10 +205,12 @@
           var c0 = document.createElement('div');
           c0.className = 'card';
           var h0 = document.createElement('h2');
-          h0.textContent = 'مش من صلاحياتك';
+          h0.textContent = ROLE_READ_FAILED ? 'مش قادرين نتأكد من صلاحياتك' : 'مش من صلاحياتك';
           var p0 = document.createElement('p');
           p0.className = 'muted';
-          p0.textContent = 'الشاشة دي في قسم مش متعلم ليك. لو محتاجها، الأدمن العام هو اللي بيضيفها.';
+          p0.textContent = ROLE_READ_FAILED
+            ? 'النت قطع وإحنا بنقرا حسابك، فمش عارفين نوريك إيه. اضغط تحديث وجرب تاني — مفيش حاجة اتغيرت في حسابك.'
+            : 'الشاشة دي في قسم مش متعلم ليك. لو محتاجها، الأدمن العام هو اللي بيضيفها.';
           c0.appendChild(h0); c0.appendChild(p0); host0.appendChild(c0);
         }
         revealView(name);
@@ -2218,6 +2222,7 @@
       if (r && r.error) {
         r = await sb.from('profiles').select('main_admin, role, full_name').eq('id', uid).maybeSingle();
       }
+      ROLE_READ_FAILED = !!(r && r.error);
       IS_MAIN = !!(r && r.data && r.data.main_admin);
       // الاسم من صف البروفايل، ولو فاضي من بيانات حساب الدخول نفسه (جوجل/إيميل).
       // الاتنين مقروءين من الجلسة — مفيش اسم مكتوب بالإيد هنا.
