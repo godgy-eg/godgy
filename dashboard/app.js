@@ -3019,6 +3019,63 @@ function subCard(s, gyms, freezes) {
 
   const acts = el('div', 'row');
   acts.style.marginTop = '10px';
+  // الغيابات: العدد والقفل من السيرفر، ومسحها بيتكتب في السجل
+  if (s.trainee_id) {
+    const nsLine = el('div', 's', 'غيابات آخر ٣٠ يوم: بنقرا من السيرفر…');
+    box.appendChild(nsLine);
+    (async () => {
+      const { data: ns, error } = await sb.rpc('trainee_noshow_state', { p_trainee: s.trainee_id });
+      if (error) {
+        nsLine.textContent = 'غيابات: مش قادرين نقراها من السيرفر — ' + error.message;
+        return;
+      }
+      const n = Number(ns && ns.count != null ? ns.count : 0);
+      const nTxt = (ns && ns.count_text) || String(n);
+      nsLine.textContent =
+        'غيابات آخر ٣٠ يوم: ' + nTxt +
+        (ns && ns.blocked
+          ? ' • الحجز مقفول لحد ' + (ns.blocked_until_text || '')
+          : n === 2
+          ? ' • الغياب الجاي بيقفل الحجز أسبوع'
+          : '');
+      if (n > 0 || (ns && ns.blocked)) {
+        const noteIn = document.createElement('input');
+        noteIn.type = 'text';
+        noteIn.placeholder = 'سبب المسح (اختياري)';
+        noteIn.style.maxWidth = '260px';
+        acts.appendChild(noteIn);
+        acts.appendChild(
+          btn('مسح غيابات', 'ok', async () => {
+            if (!confirm('مسح غيابات ' + (s.buyer_name || 'المتدرب') + '؟ العداد يرجع صفر من الآن.')) return;
+            const { data, error: err2 } = await sb.rpc('admin_clear_trainee_noshow', {
+              p_trainee: s.trainee_id,
+              p_note: (noteIn.value || '').trim() || null,
+            });
+            if (err2) throw err2;
+            let auditNote = '';
+            try {
+              const { data: aud } = await sb
+                .from('audit_logs')
+                .select('action,new_data,created_at')
+                .eq('action', 'trainee_noshow_clear')
+                .eq('record_id', s.trainee_id)
+                .order('created_at', { ascending: false })
+                .limit(1);
+              const a = aud && aud[0];
+              if (a) {
+                auditNote =
+                  ' — السجل: مسح ' + (a.new_data && a.new_data.count_before) + ' غياب، ' + stamp(a.created_at);
+              }
+            } catch (e) {}
+            toast('الغيابات اتمسحت' + auditNote);
+            go('members');
+          })
+        );
+      }
+    })().catch((e) => {
+      nsLine.textContent = 'غيابات: ' + (e.message || e);
+    });
+  }
   const isCancelled = s.status === 'canceled' || s.status === 'cancelled';
   if (!isCancelled && (!s.confirmed_at || s.status === 'awaiting_code')) {
     acts.appendChild(
