@@ -3318,15 +3318,18 @@ async function bookingsView(opts) {
   const ACTIVE = ['booked', 'active', 'pending', 'awaiting_code', 'new'];
   const CONFIRMED = ['confirmed', 'done', 'completed', 'used'];
   const CANCELED = ['canceled', 'cancelled', 'rejected', 'expired'];
+  // بند ١٥: «لم يحضر» مجموعة لوحدها في تبويبات الحجوزات.
+  const NOSHOW = ['no_show'];
   const groupOf = (st) => {
     const s = String(st || '').toLowerCase();
+    if (NOSHOW.includes(s)) return 'no_show';
     if (CONFIRMED.includes(s)) return 'confirmed';
     if (CANCELED.includes(s)) return 'canceled';
     if (ACTIVE.includes(s)) return 'active';
     return 'active';
   };
-  const GROUP_AR = { all: 'الكل', active: 'نشط', confirmed: 'مؤكد', canceled: 'ملغي' };
-  const GROUP_CLS = { active: 'wait', confirmed: 'ok', canceled: 'no' };
+  const GROUP_AR = { all: 'الكل', active: 'نشط', confirmed: 'مؤكد', canceled: 'ملغي', no_show: 'لم يحضر' };
+  const GROUP_CLS = { active: 'wait', confirmed: 'ok', canceled: 'no', no_show: 'no' };
 
   const gymFilter = (opts && opts.gym) || '';
   let tab = (opts && opts.tab) || 'all';
@@ -3344,7 +3347,7 @@ async function bookingsView(opts) {
   const inGym = gymFilter ? bookings.filter((b) => b.gym_id === gymFilter) : bookings;
   const counted = (g) => (g === 'all' ? inGym.length : inGym.filter((b) => groupOf(b.status) === g).length);
 
-  const tabChips = ['all', 'active', 'confirmed', 'canceled'].map((g) =>
+  const tabChips = ['all', 'active', 'confirmed', 'canceled', 'no_show'].map((g) =>
     btn(GROUP_AR[g] + ' — ' + counted(g), tab === g ? 'ok' : '', async () => go('bookings', { gym: gymFilter, tab: g }))
   );
   // صف الحالة كله في سطر واحد: الكل/نشط/مؤكد/ملغي — بدل ما «ملغي» ينزل لوحده.
