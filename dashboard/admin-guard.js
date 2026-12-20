@@ -2625,10 +2625,11 @@
     var byKind = {};
     services.forEach(function (s) {
       var k = s.kind || s.id;
-      if (!byKind[k]) byKind[k] = { name: s.name, mode: s.mode, total: 0, published: 0, ready: 0 };
-      byKind[k].total++;
-      if (s.published) byKind[k].published++;
-      else if (s.periods_configured) byKind[k].ready++;
+      if (!byKind[k]) byKind[k] = { name: s.name, mode: s.mode, gyms: {}, published: {}, ready: {} };
+      // الجيم بيتحسب مرة واحدة حتى لو عنده أكتر من صف بنفس النوع
+      byKind[k].gyms[s.gym_id] = 1;
+      if (s.published) byKind[k].published[s.gym_id] = 1;
+      else if (s.periods_configured) byKind[k].ready[s.gym_id] = 1;
     });
     var kinds = Object.keys(byKind);
     listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + kinds.length));
@@ -2638,13 +2639,16 @@
     var list = el('div', 'list');
     kinds.forEach(function (k) {
       var g = byKind[k];
-      var state = 'عند ' + g.total + ' جيم • ظاهرة عند ' + g.published +
-        ' • مظبوطة ومستنية النشر عند ' + g.ready +
-        ' • مستنية صاحب الجيم عند ' + Math.max(0, g.total - g.published - g.ready);
+      var nG = Object.keys(g.gyms).length;
+      var nP = Object.keys(g.published).length;
+      var nR = Object.keys(g.ready).length;
+      var state = 'عند ' + nG + ' جيم • ظاهرة عند ' + nP +
+        ' • مظبوطة ومستنية النشر عند ' + nR +
+        ' • مستنية صاحب الجيم عند ' + Math.max(0, nG - nP - nR);
       list.appendChild(item(
         (g.name || '(بدون اسم)'),
         (g.mode === 'subscription' ? 'اشتراك' : 'زيارة') + ' • ' + state,
-        { text: g.published ? 'ظاهرة' : 'مخفية', cls: g.published ? 'ok' : 'wait' },
+        { text: nP ? 'ظاهرة' : 'مخفية', cls: nP ? 'ok' : 'wait' },
         []));
     });
     listCard.appendChild(list);
