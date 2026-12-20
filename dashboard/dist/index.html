@@ -8437,7 +8437,7 @@ async function areasView() {
     var appCard = el('div', 'card');
     appCard.appendChild(el('h2', null, 'مفاتيح التطبيق'));
     appCard.appendChild(el('p', 'muted',
-      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن.'));
+      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن. الشحن في التطبيق تحويل بإيصال بس — مفيش شحن فوري، فمفيش مفتاح ليه.'));
     if (!appSw.data) {
       appCard.appendChild(el('p', 'muted', 'السيرفر رجّع من غير صف مفاتيح تطبيق — مفيش حاجة نعرضها، وده مش نفس إن المفاتيح كلها شغالة.'));
     } else {
@@ -8448,7 +8448,6 @@ async function areasView() {
       var APP_AR = {
         membership_requests: 'استقبال طلبات العضوية (اشتراكات جديدة)',
         topup_manual: 'الشحن اليدوي (تحويل وإيصال)',
-        topup_instant: 'الشحن الفوري',
         offer_publish_free: 'نشر العروض مجاني',
         ad_publish_free: 'نشر الإعلانات مجاني'
       };
