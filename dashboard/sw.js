@@ -3,7 +3,7 @@
    Rule: it caches the SHELL only. It never caches anything that talks to Supabase,
    because a cached answer is an old answer, and an owner looking at stale numbers
    is worse than an owner looking at an error. */
-const CACHE = 'godgy-shell-v4';
+const CACHE = 'godgy-shell-v5';
 const SHELL = ['./index.html', './styles.css', './supabase-js.min.js', './config.js',
                './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
