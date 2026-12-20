@@ -2580,13 +2580,8 @@
         var res = await sb.rpc('admin_create_service', args);
         if (res.error) { toast('السيرفر رفض الإنشاء: ' + res.error.message, true); return; }
         var row = res.data || {};
-        if (!row.service_id) {
-          toast('السيرفر ما رجّعش رقم الخدمة — الإنشاء مش مؤكد.', true);
-          return;
-        }
-        var back = await sb.from('services').select('id,name,mode,kind,published,periods_configured').eq('id', row.service_id);
-        if (back.error || !back.data || !back.data.length) {
-          toast('الخدمة اتعملت بس مش ظاهرة في القراءة التانية — راجعها قبل ما تعتمد.', true);
+        if (!row.ok) {
+          toast('السيرفر ما رجّعش تأكيد الإنشاء — راجع القايمة تحت قبل ما تعتمد.', true);
           return;
         }
         var nGyms = parseInt(String(row.gyms_created), 10) || 0;
@@ -2599,7 +2594,7 @@
         if (skipped) txt += ' • ' + skipped + ' جيم كان عندهم الخدمة أصلًا';
         txt += ' • مستنية كل صاحب جيم يظبط المواعيد والأسعار';
         out.textContent = txt;
-        toast('اتعملت الخدمة: ' + srow.name);
+        toast('اتعملت الخدمة: ' + name);
         nameIn.value = '';
       }));
       card.appendChild(out);
