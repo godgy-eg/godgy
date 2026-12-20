@@ -8494,7 +8494,11 @@ async function areasView() {
         ? 'شغّال: المتدرب بيعمل حساب، الخادم بيبعتله رسالة تأكيد، وما بيدخلش قبل ما يفتحها. ده الصح قبل الإطلاق الحقيقي.'
         : 'مقفول: أي حد بيكتب أي إيميل بيدخل على طول — حتى لو الإيميل مش بتاعه. مناسب للتجربة وأول الإطلاق، ومش أمان تسيبه مقفول على المدى الطويل.';
       if (emRow.email_confirm_synced_at) {
-        emSub += '\nآخر مرة السيرفر أكّد الإعداد: ' + (window.stamp ? window.stamp(emRow.email_confirm_synced_at) : emRow.email_confirm_synced_at);
+        var emWhen = emRow.email_confirm_synced_at;
+        try {
+          emWhen = new Date(emWhen).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short', hour12: true });
+        } catch (_e) {}
+        emSub += '\nآخر مرة السيرفر أكّد الإعداد: ' + emWhen;
       }
       emCard.appendChild(item('تأكيد الإيميل', emSub,
         emOn ? { text: 'مطلوب', cls: 'ok' } : { text: 'مقفول — دخول فوري', cls: 'no' }, emActs));
