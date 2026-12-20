@@ -9314,10 +9314,11 @@ async function areasView() {
 
     v.appendChild(el('h2', null, 'الخدمات'));
     v.appendChild(el('p', 'muted',
-      'مكان واحد للخدمات: تختار خدمة اشتراك أو خدمة زيارة، وتكتب اسم الخدمة والجيم. ' +
-      'الفترات بتنزل مع الخدمة في نفس اللحظة بأسمائها — الاشتراك ٤ فترات (نشاط، مزاج، حماس، أي وقت) ' +
-      'والزيارة ٣ فترات (نشاط، مزاج، حماس). صاحب الجيم بيفتح الخدمة بيلاقي الفترات جاهزة، ' +
-      'وبيحط المواعيد والأسعار والأيام بس، والخدمة ما بتظهرش للمتدرب قبل ما يظبطها.'));
+      'مكان واحد للخدمات: تختار خدمة اشتراك أو خدمة زيارة، وتكتب اسم الخدمة بس. ' +
+      'الخدمة بتنزل لكل الجيمات مرة واحدة، وكل جيم بيجيله فتراته: الاشتراك ٤ فترات ' +
+      '(نشاط، مزاج، حماس، أي وقت) والزيارة ٣ فترات (نشاط، مزاج، حماس). ' +
+      'الخدمة بتفضل مخفية عند كل جيم لحد ما صاحبها يحط مواعيده وأسعاره — فالجيم اللي مش بيقدمها ' +
+      'مش هتظهر للمتدربين عنده. وأي جيم جديد يتوافق عليه بعد كده الخدمات بتتنزل له لوحدها.'));
 
     var gymRows = null;
     try {
@@ -9344,16 +9345,6 @@ async function areasView() {
       card.appendChild(el('p', 'muted', isSub
         ? 'بتنزل ومعاها ٤ فترات جاهزة: نشاط، مزاج، حماس، أي وقت. صاحب الجيم بيحط سعرها وأيامها ومواعيد الفترات.'
         : 'بتنزل ومعاها ٣ فترات جاهزة: نشاط، مزاج، حماس. صاحب الجيم بيحط مواعيد الفترات وأسعارها والأيام.'));
-
-      card.appendChild(el('label', null, 'الجيم'));
-      var gymSel = document.createElement('select');
-      (gymRows || []).forEach(function (g) {
-        var o = document.createElement('option');
-        o.value = g.id;
-        o.textContent = g.name || '(بدون اسم)';
-        gymSel.appendChild(o);
-      });
-      card.appendChild(gymSel);
 
       card.appendChild(el('label', null, 'اسم الخدمة'));
       var nameIn = document.createElement('input');
@@ -9386,7 +9377,7 @@ async function areasView() {
       card.appendChild(btn(isSub ? 'أنشئ خدمة الاشتراك' : 'أنشئ خدمة الزيارة', 'primary', async function () {
         var name = String(nameIn.value || '').trim();
         if (!name) { toast('اكتب اسم الخدمة.', true); return; }
-        var args = { p_gym: gymSel.value, p_name: name, p_mode: mode };
+        var args = { p_name: name, p_mode: mode };
         if (isSub) {
           var d = parseInt(String(daysIn.value || ''), 10);
           if (!(d > 0)) { toast('حدد مدة الاشتراك بالأيام.', true); return; }
@@ -9404,13 +9395,16 @@ async function areasView() {
           toast('الخدمة اتعملت بس مش ظاهرة في القراءة التانية — راجعها قبل ما تعتمد.', true);
           return;
         }
-        var srow = back.data[0];
-        var nPeriods = parseInt(String(row.periods_created), 10);
-        var periodTxt = nPeriods > 0
-          ? ' • ' + nPeriods + ' فترات نزلت معاها'
-          : '';
-        out.textContent = 'اتعملت: ' + srow.name + ' — ' + (srow.mode === 'subscription' ? 'اشتراك' : 'زيارة') +
-          periodTxt + ' • ' + (srow.published ? 'ظاهرة' : 'مستنية صاحب الجيم يظبط المواعيد والأسعار') + ' • ' + srow.id;
+        var nGyms = parseInt(String(row.gyms_created), 10) || 0;
+        var perGym = parseInt(String(row.periods_per_gym), 10) || 0;
+        var nSlots = parseInt(String(row.periods_created), 10) || 0;
+        var skipped = parseInt(String(row.gyms_skipped), 10) || 0;
+        var txt = 'اتعملت: ' + name + ' — ' + (mode === 'subscription' ? 'اشتراك' : 'زيارة') +
+          ' • نزلت عند ' + nGyms + ' جيم' +
+          (perGym ? ' • ' + perGym + ' فترات لكل جيم (' + nSlots + ' فترة)' : '');
+        if (skipped) txt += ' • ' + skipped + ' جيم كان عندهم الخدمة أصلًا';
+        txt += ' • مستنية كل صاحب جيم يظبط المواعيد والأسعار';
+        out.textContent = txt;
         toast('اتعملت الخدمة: ' + srow.name);
         nameIn.value = '';
       }));
@@ -9427,7 +9421,7 @@ async function areasView() {
     try {
       services = await q('services', function (r) {
         return r.select('id,gym_id,name,mode,kind,published,periods_configured,active')
-          .order('name').limit(60);
+          .order('name').limit(500);
       });
     } catch (e) {
       services = null;
@@ -9438,19 +9432,30 @@ async function areasView() {
       v.appendChild(listCard);
       return;
     }
-    var gymName = {};
-    (gymRows || []).forEach(function (g) { gymName[g.id] = g.name || '(بدون اسم)'; });
-    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + services.length));
-    if (!services.length) {
+    // الخدمة واحدة على كل الجيمات، فبنعرضها مرة واحدة: عند كام جيم، وكام جيم ظبطها.
+    var byKind = {};
+    services.forEach(function (s) {
+      var k = s.kind || s.id;
+      if (!byKind[k]) byKind[k] = { name: s.name, mode: s.mode, total: 0, published: 0, ready: 0 };
+      byKind[k].total++;
+      if (s.published) byKind[k].published++;
+      else if (s.periods_configured) byKind[k].ready++;
+    });
+    var kinds = Object.keys(byKind);
+    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + kinds.length));
+    if (!kinds.length) {
       listCard.appendChild(el('p', 'muted', 'مفيش خدمات لسه.'));
     }
     var list = el('div', 'list');
-    services.forEach(function (s) {
-      var state = s.published ? 'ظاهرة للمتدربين' : (s.periods_configured ? 'مظبوطة ومستنية النشر' : 'مستنية صاحب الجيم يظبط المواعيد والأسعار');
+    kinds.forEach(function (k) {
+      var g = byKind[k];
+      var state = 'عند ' + g.total + ' جيم • ظاهرة عند ' + g.published +
+        ' • مظبوطة ومستنية النشر عند ' + g.ready +
+        ' • مستنية صاحب الجيم عند ' + Math.max(0, g.total - g.published - g.ready);
       list.appendChild(item(
-        (s.name || '(بدون اسم)') + ' — ' + (gymName[s.gym_id] || ''),
-        (s.mode === 'subscription' ? 'اشتراك' : 'زيارة') + ' • ' + state,
-        { text: s.published ? 'ظاهرة' : 'مخفية', cls: s.published ? 'ok' : 'wait' },
+        (g.name || '(بدون اسم)'),
+        (g.mode === 'subscription' ? 'اشتراك' : 'زيارة') + ' • ' + state,
+        { text: g.published ? 'ظاهرة' : 'مخفية', cls: g.published ? 'ok' : 'wait' },
         []));
     });
     listCard.appendChild(list);
