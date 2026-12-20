@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GODGY — تأكيد الحساب</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;800;900&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#1F2328; --muted:#6B7280; --bg:#F7F6F3; --card:#fff; --line:#E7E4DE; --orange:#EA580C; --green:#15803D; --red:#B91C1C; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif; line-height:1.9; }
+main { max-width:620px; margin:0 auto; padding:32px 18px 70px; }
+.brand { color:var(--orange); font-weight:900; font-size:20px; letter-spacing:.5px; margin-bottom:18px; }
+h1 { font-size:24px; margin:6px 0 10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-top:12px; }
+p { font-size:15.5px; margin:10px 0; }
+.muted { color:var(--muted); font-size:13.5px; }
+.ok { display:inline-block; background:rgba(21,128,61,.12); color:var(--green); font-weight:900; border-radius:999px; padding:6px 14px; font-size:14px; margin-bottom:6px; }
+.bad { display:inline-block; background:rgba(185,28,28,.12); color:var(--red); font-weight:900; border-radius:999px; padding:6px 14px; font-size:14px; margin-bottom:6px; }
+.info { display:inline-block; background:rgba(234,88,12,.12); color:var(--orange); font-weight:900; border-radius:999px; padding:6px 14px; font-size:14px; margin-bottom:6px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">GODGY</div>
+
+  <section class="card" id="ok" hidden>
+    <div class="ok">تم تأكيد الإيميل</div>
+    <h1>حسابك جاهز</h1>
+    <p>إيميلك اتأكد بنجاح، وحسابك على GODGY بقى مفعّل.</p>
+    <p>ارجع للتطبيق وادخل ببياناتك عادي.</p>
+  </section>
+
+  <section class="card" id="bad" hidden>
+    <div class="bad">الرابط مش صالح</div>
+    <h1>الرابط ده اتستخدم قبل كده أو انتهت صلاحيته</h1>
+    <p>لو حسابك اتأكد خلاص، افتح التطبيق وادخل عادي.</p>
+    <p>لو لسه مش قادر تدخل، افتح التطبيق واطلب «إعادة إرسال رابط التأكيد»، وهيوصلك إيميل جديد خلال دقيقة.</p>
+    <p class="muted">ملحوظة: كل رابط جديد بيلغي اللي قبله، فاستخدم آخر إيميل وصلّك.</p>
+  </section>
+
+  <section class="card" id="plain" hidden>
+    <div class="info">تأكيد الحساب</div>
+    <h1>افتح تطبيق GODGY</h1>
+    <p>لو لسه مسجلتش أو محتاج تأكيد حسابك، افتح التطبيق وسجّل، وهيوصلك إيميل فيه كود تأكيد ورابط.</p>
+    <p class="muted">لو فتحت الرابط ده من غير ما تسجل، مفيش حاجة اتأكدت.</p>
+  </section>
+
+  <p class="muted">محتاج مساعدة؟ كلمنا على godgy.app@gmail.com</p>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  function show(id, title) {
+    ['ok', 'bad', 'plain'].forEach(function (k) {
+      var el = document.getElementById(k);
+      if (el) el.hidden = (k !== id);
+    });
+    if (title) document.title = title;
+  }
+  if (params.get('error') || params.get('error_code')) {
+    show('bad', 'GODGY — الرابط مش صالح');
+    return;
+  }
+  var token = params.get('access_token');
+  var type = params.get('type');
+  if (token && (!type || type !== 'recovery')) {
+    show('ok', 'GODGY — تم تأكيد الحساب');
+    return;
+  }
+  show('plain', 'GODGY — تأكيد الحساب');
+})();
+</script>
+</body>
+</html>
