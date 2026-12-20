@@ -36,15 +36,13 @@ def main() -> None:
     for name, size in SIZES.items():
         master.resize((size, size), Image.LANCZOS).save(DIST / name, format="PNG", optimize=True)
 
-    # أيقونة maskable: نفس الصورة مصغّرة لـ٨٠٪ على خلفية برتقالي بنفس اللون،
-    # عشان نظام التشغيل يقصّها بأي شكل وميتقطعش منها حاجة. مفيش تغيير في
-    # الشكل ولا في اللون، بس مساحة أمان حوالين العلامة.
+    # أيقونة maskable: نفس الصورة بالمقاس الكامل على خلفية برتقالي بنفس اللون.
+    # مفيش تصغير: العلامة في الملف الأصلي واخدة ٥٥٪ من العرض، وده جوه دايرة
+    # الأمان بتاعة أندرويد (٨٠٪) بمساحة كافية، فالهامش الزيادة كان بيصغّر
+    # العلامة على الهوم سكرين من غير داعي.
     size = 512
-    inner = int(size * 0.8)
     canvas = Image.new("RGBA", (size, size), BG)
-    art = master.resize((inner, inner), Image.LANCZOS)
-    off = (size - inner) // 2
-    canvas.alpha_composite(art, (off, off))
+    canvas.alpha_composite(master.resize((size, size), Image.LANCZOS))
     canvas.save(DIST / "icon-maskable-512.png", format="PNG", optimize=True)
 
     for name in list(SIZES) + ["icon-maskable-512.png"]:
