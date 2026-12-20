@@ -23,7 +23,39 @@ SIZES = {
     "apple-touch-icon.png": 180,
     "icon-192.png": 192,
     "icon-512.png": 512,
+    "icon-maskable-512.png": 512,
 }
+
+# نسبة العلامة (الدايرة + الـG + الشرطة) من طول الأيقونة.
+# أمير طلب ٧٨٪: الحد الآمن في الأيقونات القابلة للقص دايرة قطرها ٨٠٪،
+# فـ٧٨٪ بتسيب هامش بكسلين وميتقصش منها حاجة.
+MARK_RATIO = 0.78
+
+
+def mark_box(im: Image.Image):
+    """أول وآخر بكسل أبيض = حدود العلامة."""
+    w, h = im.size
+    px = im.load()
+    minx, miny, maxx, maxy = w, h, -1, -1
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 128 and r > 200 and g > 200 and b > 200:
+                minx = min(minx, x); miny = min(miny, y)
+                maxx = max(maxx, x); maxy = max(maxy, y)
+    if maxx < 0:
+        raise SystemExit("مفيش علامة بيضاء في الملف")
+    return (minx, miny, maxx + 1, maxy + 1)
+
+
+def build(size: int, mark: Image.Image, ratio: float) -> Image.Image:
+    """خلفية برتقالي + العلامة في النص بنسبة محددة من طول الأيقونة."""
+    canvas = Image.new("RGBA", (size, size), BG)
+    side = max(1, int(round(size * ratio)))
+    art = mark.resize((side, side), Image.LANCZOS)
+    off = (size - side) // 2
+    canvas.alpha_composite(art, (off, off))
+    return canvas
 
 
 def main() -> None:
@@ -31,22 +63,12 @@ def main() -> None:
         raise SystemExit(f"مفيش ملف أيقونة في {SOURCE}")
 
     master = Image.open(SOURCE).convert("RGBA")
+    mark = master.crop(mark_box(master))   # العلامة لوحدها على خلفية برتقالي
     DIST.mkdir(parents=True, exist_ok=True)
 
     for name, size in SIZES.items():
-        master.resize((size, size), Image.LANCZOS).save(DIST / name, format="PNG", optimize=True)
-
-    # أيقونة maskable: نفس الصورة بالمقاس الكامل على خلفية برتقالي بنفس اللون.
-    # مفيش تصغير: العلامة في الملف الأصلي واخدة ٥٥٪ من العرض، وده جوه دايرة
-    # الأمان بتاعة أندرويد (٨٠٪) بمساحة كافية، فالهامش الزيادة كان بيصغّر
-    # العلامة على الهوم سكرين من غير داعي.
-    size = 512
-    canvas = Image.new("RGBA", (size, size), BG)
-    canvas.alpha_composite(master.resize((size, size), Image.LANCZOS))
-    canvas.save(DIST / "icon-maskable-512.png", format="PNG", optimize=True)
-
-    for name in list(SIZES) + ["icon-maskable-512.png"]:
-        print("اتولد:", name)
+        build(size, mark, MARK_RATIO).save(DIST / name, format="PNG", optimize=True)
+        print("اتولد:", name, size)
 
 
 if __name__ == "__main__":
