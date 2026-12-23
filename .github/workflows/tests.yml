@@ -1,0 +1,35 @@
+name: tests
+
+# تستات بس — مفيش build ولا release ولا أي سر جديد.
+# الكود في المستودع الخاص godgy-eg/godgy-source، بيتسحب بنفس الديبْلوي كي
+# اللي بيستخدمه build-apk (قراءة بس).
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godgy-eg/godgy-source
+          ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Tests
+        run: flutter test --reporter expanded
