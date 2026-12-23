@@ -11,6 +11,11 @@ on:
         required: true
         default: 'main'
         type: string
+      update_goldens:
+        description: 'اكتب true لتحديث ملفات الـgolden بدل المقارنة (وبعدها نزّل الـartifact)'
+        required: false
+        default: 'false'
+        type: string
 
 jobs:
   test:
@@ -52,4 +57,11 @@ jobs:
           sudo chmod 777 /downloads
 
       - name: Tests
-        run: flutter test --reporter expanded
+        run: flutter test --reporter expanded ${{ inputs.update_goldens == 'true' && '--update-goldens' || '' }}
+
+      - name: Upload goldens
+        if: always() && inputs.update_goldens == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: app/test/goldens
