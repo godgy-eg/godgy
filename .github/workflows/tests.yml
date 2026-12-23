@@ -5,6 +5,12 @@ name: tests
 # اللي بيستخدمه build-apk (قراءة بس).
 on:
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'فرع الكود في godgy-source'
+        required: true
+        default: 'main'
+        type: string
 
 jobs:
   test:
@@ -18,6 +24,7 @@ jobs:
         with:
           repository: godgy-eg/godgy-source
           ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+          ref: ${{ inputs.source_ref }}
           fetch-depth: 0
 
       - uses: subosito/flutter-action@v2

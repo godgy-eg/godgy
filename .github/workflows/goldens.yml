@@ -1,0 +1,56 @@
+name: goldens
+
+# تجديد صور golden على نفس بيئة الـrunner اللي التستات بتشتغل عليها.
+# مفيش build ولا release، وبيستخدم نفس الديبْلوي كي الموجود.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'فرع الكود في godgy-source'
+        required: true
+        default: 'main'
+        type: string
+      tests:
+        description: 'ملفات التست اللي صورها هتتجدد'
+        required: true
+        default: 'test/build_b_server_render_test.dart test/booking_tracker_test.dart'
+        type: string
+
+jobs:
+  goldens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godgy-eg/godgy-source
+          ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Prepare the paths the render tests read
+        run: |
+          FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          sudo ln -sfn "$FLUTTER_ROOT" /tmp/flutter
+          flutter precache --universal > /dev/null 2>&1 || true
+          sudo mkdir -p /downloads
+          sudo chmod 777 /downloads
+
+      - name: Update goldens
+        run: flutter test --update-goldens ${{ inputs.tests }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: app/test/goldens
