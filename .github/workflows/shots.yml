@@ -1,0 +1,63 @@
+name: shots
+
+# لقطات من شاشات حقيقية (tool/*_shot_test.dart) — تستات بس، مفيش build ولا release.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'فرع الكود في godgy-source'
+        required: true
+        default: 'main'
+        type: string
+      test:
+        description: 'ملف سكربت اللقطات'
+        required: true
+        default: 'tool/neg_max_shots_test.dart'
+        type: string
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godgy-eg/godgy-source
+          ssh-key: ${{ secrets.GODGY_SOURCE_DEPLOY_KEY }}
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Prepare the paths the shot scripts read
+        run: |
+          FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          sudo ln -sfn "$FLUTTER_ROOT" /tmp/flutter
+          flutter precache --universal > /dev/null 2>&1 || true
+          sudo mkdir -p /downloads
+          sudo chmod 777 /downloads
+
+      - name: Shots
+        run: flutter test ${{ inputs.test }} --dart-define=SHOTS=true
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p shots
+          cp /downloads/*.png shots/ 2>/dev/null || true
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: app/shots
