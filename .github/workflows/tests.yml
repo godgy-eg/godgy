@@ -31,5 +31,18 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
+      # التستات بتقرا خط MaterialIcons من مسار ثابت (/tmp/flutter) وبتكتب
+      # صور في /downloads. الاتنين موجودين على جهاز التطوير مش على الـrunner،
+      # فبنجهّزهم هنا. مفيش أي تعديل على التستات نفسها.
+      - name: Prepare the paths the render tests read
+        run: |
+          FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          echo "flutter root: $FLUTTER_ROOT"
+          sudo ln -sfn "$FLUTTER_ROOT" /tmp/flutter
+          flutter precache --universal > /dev/null 2>&1 || true
+          ls -la /tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf
+          sudo mkdir -p /downloads
+          sudo chmod 777 /downloads
+
       - name: Tests
         run: flutter test --reporter expanded
