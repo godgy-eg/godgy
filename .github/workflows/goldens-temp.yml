@@ -59,13 +59,9 @@ jobs:
       - name: Collect goldens
         if: always()
         run: |
-          mkdir -p /tmp/out
-          find . -path ./build -prune -o -name '*.png' -print | grep -i golden > /tmp/list.txt || true
-          cat /tmp/list.txt || true
-          while read -r f; do
-            mkdir -p "/tmp/out/$(dirname "$f")"
-            cp "$f" "/tmp/out/$f"
-          done < /tmp/list.txt
+          rm -rf /tmp/out && mkdir -p /tmp/out
+          cp -r test/goldens /tmp/out/test-goldens 2>/dev/null || true
+          cp -r tool/goldens_live /tmp/out/tool-goldens_live 2>/dev/null || true
           find /tmp/out -name '*.png' | wc -l
 
       - uses: actions/upload-artifact@v4
