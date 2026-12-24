@@ -40,6 +40,14 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
+      - name: Prepare the paths the tests read
+        run: |
+          FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          sudo ln -sfn "$FLUTTER_ROOT" /tmp/flutter
+          flutter precache --universal > /dev/null 2>&1 || true
+          sudo mkdir -p /downloads
+          sudo chmod 777 /downloads
+
       - name: Update goldens
         run: |
           if [ -n "${{ inputs.test }}" ]; then
