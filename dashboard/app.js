@@ -302,9 +302,6 @@ const STATUS_AR = {
   done: 'خلص',
   booked: 'محجوز',
   confirmed: 'متأكد',
-  // بند ١٥: الحجز اللي عدّى يومه ولسه محجوز بيتحول «لم يحضر» على السيرفر،
-  // ومش بيتحسب في الأرباح ومفيش عليه عمولة.
-  no_show: 'لم يحضر',
   canceled: 'ملغي',
   // السيرفر بيكتب الحجز الملغي «cancelled» بحرفين l، والاشتراك «canceled»
   // بحرف واحد. من غير السطر ده، سطر «الحالة المسجلة» كان بيطبع الكلمة
@@ -318,7 +315,7 @@ const statusAr = (s) => STATUS_AR[s] || s || '—';
 const statusCls = (s) =>
   ['approved', 'published', 'done', 'confirmed', 'active'].includes(s)
     ? 'ok'
-    : ['rejected', 'canceled', 'cancelled', 'paused', 'no_show'].includes(s)
+    : ['rejected', 'canceled', 'cancelled', 'paused'].includes(s)
     ? 'no'
     : 'wait';
 
@@ -329,9 +326,8 @@ const approvalCls = (a) => (a === 'approved' ? 'ok' : a === 'rejected' ? 'no' : 
 const ROLE_AR = { trainee: 'متدرب', owner: 'صاحب جيم', admin: 'أدمن' };
 const roleAr = (r) => ROLE_AR[r] || r || '—';
 
-// بند ٢٤: كل وقت في الداش ١٢ ساعة صباحًا/مساءً وبتوقيت مصر.
 const stamp = (v) =>
-  v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short', hour12: true }) : '—';
+  v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const dayOnly = (v) => (v ? new Date(v).toLocaleDateString('ar-EG') : '—');
 
 
@@ -572,18 +568,9 @@ async function boot() {
       return;
     }
     // صاحب الجيم بيشوف منطقته الخاصة، والأدمن بيشوف شاشات الإدارة زي ما هي.
-    // استثناء واحد: صاحب جيم متسجل في فريق الإدارة (admin_assistants وشغال)
-    // بيدخل شاشات الإدارة — والأقسام اللي متعلمة له بس هي اللي بتظهر له.
     if (prof.role === 'owner') {
-      let asst = null;
-      try {
-        const a = await sb.from('admin_assistants').select('user_id,active').eq('user_id', data.session.user.id).maybeSingle();
-        asst = (a && a.data && a.data.active !== false) ? a.data : null;
-      } catch (e) { asst = null; }
-      if (!asst) {
-        startOwner(prof);
-        return;
-      }
+      startOwner(prof);
+      return;
     }
     showApp();
   } else {
@@ -1425,7 +1412,7 @@ function cairoTime(v) {
   if (!v) return '—';
   try {
     return new Date(v).toLocaleTimeString('ar-EG', {
-      timeZone: CAIRO, hour: '2-digit', minute: '2-digit', hour12: true,
+      timeZone: CAIRO, hour: '2-digit', minute: '2-digit',
     });
   } catch (e) {
     return '—';
@@ -1486,6 +1473,17 @@ async function presenceAlertsView() {
       const card = el('div', 'card');
       card.style.maxWidth = '820px';
       card.appendChild(el('h3', null, 'احتيال محتمل — ' + (a.gym_name || 'جيم') + (a.gym_area ? ' • ' + a.gym_area : '')));
+      // حالة الحجز وقت التنبيه (ملغي / لسه محجوز / لم يتم التأكيد): الأدمن
+      // بيقرر على دليل كامل. الخادم هو اللي بيبعتها — مفيش تخمين هنا.
+      if (a.booking_status) {
+        const words = {
+          booked: 'الحجز لسه محجوز ومحدش أكده',
+          cancelled: 'المتدرب كان ملغي الحجز',
+          canceled: 'المتدرب كان ملغي الحجز',
+          unconfirmed: 'الحجز وقته عدى ومحدش أكده',
+        };
+        card.appendChild(el('p', 'muted', words[a.booking_status] || ('حالة الحجز: ' + a.booking_status)));
+      }
       // الحقول اللي الأدمن بيقرر بيها، كل واحد باسمه: من غيرها التنبيه مش دليل.
       const facts = el('div', 'facts');
       const fact = (k, v) => {
@@ -1774,8 +1772,8 @@ async function commissionView() {
     el(
       'p',
       'muted',
-      'لما رصيد محفظة الجيم يوصل للرقم ده، بيوصل لصاحب الجيم تنبيه إنه لازم يشحن الباقة — إشعار وبانر، ' +
-        'والدوس عليه بيفتح شاشة الشحن. الحجز مش بيتقفل عند صفر: الفلوس بتبقى مديونية لحد ما توصل لحد المديونية تحت.'
+      'لما رصيد محفظة الجيم يوصل للرقم ده، بيتعرض لصاحب الجيم تنبيه إنه لازم يشحن الباقة. ' +
+        'الحجز بيتقفل خالص عند صفر، مش عند الرقم ده.'
     )
   );
   balCard.appendChild(el('label', null, 'قيمة التنبيه (ج.م)'));
@@ -1810,102 +1808,6 @@ async function commissionView() {
     })
   );
   view.appendChild(balCard);
-  // حد المديونية: أقصى مبلغ ممكن محفظة الجيم توصله بالسالب قبل ما الدخول يتقفل.
-  const capCard = el('div', 'card');
-  capCard.style.maxWidth = '560px';
-  capCard.appendChild(el('h2', null, 'حد المديونية'));
-  capCard.appendChild(
-    el(
-      'p',
-      'muted',
-      'الدخول مش بيتقفل لما رصيد المحفظة يخلص — العمولة بتتخصم والمحفظة بتبقى بالسالب والدخول بيكمل. ' +
-        'الدخول بيتقفل بس لما المديونية توصل للرقم ده. السقف اللي النظام بيسمح بيه 300 ج.م ومينفعش تعديه.'
-    )
-  );
-  capCard.appendChild(el('label', null, 'حد المديونية (ج.م)'));
-  const capIn = document.createElement('input');
-  capIn.type = 'number';
-  capIn.step = '1';
-  capIn.min = '0';
-  capIn.max = '300';
-  capIn.value = s && s.wallet_debt_cap != null ? s.wallet_debt_cap : 100;
-  capCard.appendChild(capIn);
-  capCard.appendChild(
-    el('p', 'muted', 'القيمة الحالية: ' + (s && s.wallet_debt_cap != null ? s.wallet_debt_cap + ' ج.م' : 'مش متحددة'))
-  );
-  capCard.appendChild(
-    btn('حفظ حد المديونية', 'primary', async () => {
-      const v = Number(capIn.value);
-      if (!isFinite(v) || v < 0) {
-        toast('اكتب رقم صحيح، صفر أو أكتر', true);
-        return;
-      }
-      if (v > 300) {
-        toast('حد المديونية مينفعش يعدي 300 ج.م', true);
-        return;
-      }
-      const { error } = await sb
-        .from('commission_settings')
-        .update({ wallet_debt_cap: Math.round(v), updated_at: new Date().toISOString() })
-        .eq('id', true);
-      if (error) throw error;
-      let auditNote = '';
-      try {
-        const { data: aud } = await sb
-          .from('audit_logs')
-          .select('old_data,new_data,created_at')
-          .eq('table_name', 'commission_settings')
-          .order('created_at', { ascending: false })
-          .limit(1);
-        const a = aud && aud[0];
-        if (a) auditNote = ' — اتسجل في السجل: ' + (a.old_data && a.old_data.wallet_debt_cap) + ' ← ' + (a.new_data && a.new_data.wallet_debt_cap) + ' ج.م';
-      } catch (e) {}
-      toast('حد المديونية اتحفظ: ' + Math.round(v) + ' ج.م' + auditNote);
-      go('commission');
-    })
-  );
-  view.appendChild(capCard);
-
-  // بند ١٠: سجل تغييرات حد المديونية وقيمة التنبيه — مين عمله وإمتى.
-  // الصفوف بيكتبها تريجر audit_commission_settings_changes على السيرفر.
-  const logCard = el('div', 'card');
-  logCard.style.maxWidth = '560px';
-  logCard.appendChild(el('h2', null, 'سجل تغييرات السقف والتنبيه'));
-  logCard.appendChild(el('p', 'muted', 'كل تغيير في حد المديونية أو قيمة التنبيه بيتسجل بمين عمله وإمتى. السجل بيتكتب من السيرفر ومش بيتعدل من الشاشة.'));
-  try {
-    const { data: rows, error: logErr } = await sb
-      .from('audit_logs')
-      .select('user_id,old_data,new_data,created_at')
-      .eq('table_name', 'commission_settings')
-      .order('created_at', { ascending: false })
-      .limit(20);
-    if (logErr) throw logErr;
-    const ids = Array.from(new Set((rows || []).map((r) => r.user_id).filter(Boolean)));
-    const names = {};
-    if (ids.length) {
-      const { data: profs } = await sb.from('profiles').select('id,full_name').in('id', ids);
-      (profs || []).forEach((p) => { names[p.id] = p.full_name; });
-    }
-    const list = el('div', 'list');
-    if (!rows || !rows.length) list.appendChild(el('p', 'muted', 'مفيش تغييرات مسجلة لسه.'));
-    (rows || []).forEach((r) => {
-      const o = r.old_data || {};
-      const n = r.new_data || {};
-      const parts = [];
-      if (o.wallet_debt_cap !== n.wallet_debt_cap) {
-        parts.push('حد المديونية: ' + (o.wallet_debt_cap == null ? '—' : o.wallet_debt_cap) + ' ← ' + (n.wallet_debt_cap == null ? '—' : n.wallet_debt_cap) + ' ج.م');
-      }
-      if (o.low_balance_threshold !== n.low_balance_threshold) {
-        parts.push('قيمة التنبيه: ' + (o.low_balance_threshold == null ? '—' : o.low_balance_threshold) + ' ← ' + (n.low_balance_threshold == null ? '—' : n.low_balance_threshold) + ' ج.م');
-      }
-      list.appendChild(item((names[r.user_id] || 'حساب مش معروف') + ' — ' + stamp(r.created_at), parts.join('\n') || '—'));
-    });
-    logCard.appendChild(list);
-  } catch (e) {
-    logCard.appendChild(el('p', 'muted', 'مش قادرين نقرا السجل دلوقتي — جرّب تحديث الصفحة.'));
-  }
-  view.appendChild(logCard);
-
 
   const adsCard = el('div', 'card');
   adsCard.style.maxWidth = '560px';
@@ -1953,7 +1855,7 @@ async function commissionView() {
     list.appendChild(
       item(
         `${c.label} — ${money(c.total)}`,
-        `المبلغ ${money(c.base)} • نصيب التطبيق ${money(c.app_share)} • الكاش اللى الجيم قبضه ${money(c.cash_collected)} • المدفوع للبائع ${money(c.seller_paid)} • صافى الجيم ${money(c.gym_net)} • النسبة ${c.percent}% • ${stamp(c.created_at)}`,
+        `أساس ${money(c.base)} • العمولة ${money(c.total)} • النسبة ${c.percent}% • ${stamp(c.created_at)}`,
         { text: kindAr(c.kind), cls: '' }
       )
     );
@@ -1964,7 +1866,8 @@ async function commissionView() {
 }
 
 /* ---------- الإعلانات والعروض ---------- */
-// الإعلانات والعروض — النشر بعد موافقة الدفع، من هنا إيقاف/إرجاع بس
+// الإعلانات — النشر بعد موافقة الدفع، من هنا إيقاف/إرجاع بس. العروض للعرض بس
+// (بتتنشر فورًا من التطبيق بعد خصم الرسم، ومفيش موافقة ولا إيقاف من اللوحة).
 async function adsView() {
   const ads = await q('ads', (r) => r.order('created_at', { ascending: false }).limit(100));
   const offers = await q('offers', (r) => r.order('created_at', { ascending: false }).limit(100));
@@ -2055,55 +1958,15 @@ async function adsView() {
 
   const offList = el('div', 'list');
   offers.forEach((o) => {
-    const acts = [];
-    // النشر بيخصم رسم العرض من باقة الجيم على السيرفر في نفس المعاملة (publish_offer).
-    // مفيش خصم ولا تغيير حالة من المتصفح، ورفض السيرفر بيتعرض بنصه زي ما رجع.
-    const pubErr = el('div');
-    if (o.status === 'pending') {
-      acts.push(
-        btn('نشر', 'ok', async () => {
-          pubErr.innerHTML = '';
-          const res = await sb.rpc('publish_offer', { p_offer_id: o.id });
-          const msg = res && res.error
-            ? (res.error.message || String(res.error))
-            : (res && res.data && res.data.ok === true
-                ? ''
-                : ((res && res.data && (res.data.message || res.data.error)) || 'السيرفر رفض النشر من غير رسالة'));
-          if (msg) {
-            pubErr.appendChild(el('p', 'err', 'السيرفر رفض النشر: ' + msg));
-            return;
-          }
-          const d = (res && res.data) || {};
-          if (typeof toast === 'function') {
-            toast(d.already
-              ? 'العرض منشور بالفعل — مفيش خصم تاني'
-              : 'اتنشر — اتخصم ' + money(d.fee || 0) + ' من باقة الجيم');
-          }
-          go('ads');
-        }),
-        btn('رفض', 'no', async () => {
-          const { error } = await sb.from('offers').update({ status: 'rejected' }).eq('id', o.id);
-          if (error) throw error;
-          go('ads');
-        })
-      );
-    } else if (o.status === 'published') {
-      acts.push(
-        btn('إيقاف العرض', 'no', async () => {
-          const { error } = await sb.from('offers').update({ status: 'rejected' }).eq('id', o.id);
-          if (error) throw error;
-          go('ads');
-        })
-      );
-    }
-    const offCard = item(
-      `${money(o.price)} — عرض${gymName(o.gym_id) ? ' في ' + gymName(o.gym_id) : ''}`,
-      `${o.days} يوم${o.base_price ? ` • قبل العرض ${money(o.base_price)}` : ''} • الرسم المسجل ${feeText(o, 'offer')} • ${stamp(o.created_at)}`,
-      { text: statusAr(o.status), cls: statusCls(o.status) },
-      acts
+    // العرض بيتنشر فورًا من التطبيق بعد خصم الرسم (owner_publish_offer) — مفيش
+    // نشر ولا رفض ولا إيقاف من اللوحة، والقايمة للعرض بس.
+    offList.appendChild(
+      item(
+        `${money(o.price)} — عرض${gymName(o.gym_id) ? ' في ' + gymName(o.gym_id) : ''}`,
+        `${o.days} يوم${o.base_price ? ` • قبل العرض ${money(o.base_price)}` : ''} • الرسم المسجل ${feeText(o, 'offer')} • ${stamp(o.created_at)}`,
+        { text: statusAr(o.status), cls: statusCls(o.status) }
+      )
     );
-    offCard.appendChild(pubErr);
-    offList.appendChild(offCard);
   });
   if (!offers.length) offList.appendChild(el('p', 'muted', 'مفيش عروض.'));
   view.appendChild(el('h2', null, 'عروض اليوم'));
@@ -2648,63 +2511,6 @@ async function settingsView() {
     })
   );
   view.appendChild(card);
-
-  // حد المديونية في إعدادات الدفع: أقصى مبلغ تبقى المحفظة بالسالب قبل ما الدخول يتقفل
-  const capRow = await sb.from('commission_settings').select('wallet_debt_cap').maybeSingle();
-  const cs = capRow ? capRow.data : null;
-  const capCard = el('div', 'card');
-  capCard.style.maxWidth = '560px';
-  capCard.appendChild(el('h2', null, 'حد المديونية'));
-  capCard.appendChild(
-    el(
-      'p',
-      'muted',
-      'الدخول مش بيتقفل لما رصيد المحفظة يخلص — العمولة بتتخصم والمحفظة بتبقى بالسالب والدخول بيكمل. ' +
-        'الدخول بيتقفل بس لما المديونية توصل للرقم ده. السقف اللي النظام بيسمح بيه 300 ج.م ومينفعش تعديه.'
-    )
-  );
-  capCard.appendChild(el('label', null, 'حد المديونية (ج.م)'));
-  const capIn = document.createElement('input');
-  capIn.type = 'number';
-  capIn.step = '1';
-  capIn.min = '0';
-  capIn.max = '300';
-  capIn.value = cs && cs.wallet_debt_cap != null ? cs.wallet_debt_cap : 100;
-  capCard.appendChild(capIn);
-  capCard.appendChild(
-    el('p', 'muted', 'القيمة الحالية: ' + (cs && cs.wallet_debt_cap != null ? cs.wallet_debt_cap + ' ج.م' : 'مش متحددة'))
-  );
-  capCard.appendChild(
-    btn('حفظ حد المديونية', 'primary', async () => {
-      const v = Number(capIn.value);
-      if (!isFinite(v) || v < 0) {
-        toast('اكتب رقم صحيح، صفر أو أكتر', true);
-        return;
-      }
-      if (v > 300) {
-        toast('حد المديونية مينفعش يعدي 300 ج.م', true);
-        return;
-      }
-      const { error } = await sb
-        .from('commission_settings')
-        .update({ wallet_debt_cap: Math.round(v), updated_at: new Date().toISOString() })
-        .eq('id', true);
-      if (error) throw error;
-      let auditNote = '';
-      try {
-        const { data: aud } = await sb
-          .from('audit_logs')
-          .select('old_data,new_data,created_at')
-          .eq('table_name', 'commission_settings')
-          .order('created_at', { ascending: false })
-          .limit(1);
-        const a = aud && aud[0];
-        if (a) auditNote = ' — اتسجل في السجل: ' + (a.old_data && a.old_data.wallet_debt_cap) + ' ← ' + (a.new_data && a.new_data.wallet_debt_cap) + ' ج.م';
-      } catch (e) {}
-      toast('حد المديونية اتحفظ: ' + Math.round(v) + ' ج.م' + auditNote);
-    })
-  );
-  view.appendChild(capCard);
 }
 
 boot();
@@ -3063,63 +2869,6 @@ function subCard(s, gyms, freezes) {
 
   const acts = el('div', 'row');
   acts.style.marginTop = '10px';
-  // الغيابات: العدد والقفل من السيرفر، ومسحها بيتكتب في السجل
-  if (s.trainee_id) {
-    const nsLine = el('div', 's', 'غيابات آخر ٣٠ يوم: بنقرا من السيرفر…');
-    box.appendChild(nsLine);
-    (async () => {
-      const { data: ns, error } = await sb.rpc('trainee_noshow_state', { p_trainee: s.trainee_id });
-      if (error) {
-        nsLine.textContent = 'غيابات: مش قادرين نقراها من السيرفر — ' + error.message;
-        return;
-      }
-      const n = Number(ns && ns.count != null ? ns.count : 0);
-      const nTxt = (ns && ns.count_text) || String(n);
-      nsLine.textContent =
-        'غيابات آخر ٣٠ يوم: ' + nTxt +
-        (ns && ns.blocked
-          ? ' • الحجز مقفول لحد ' + (ns.blocked_until_text || '')
-          : n === 2
-          ? ' • الغياب الجاي بيقفل الحجز أسبوع'
-          : '');
-      if (n >= 0) {
-        const noteIn = document.createElement('input');
-        noteIn.type = 'text';
-        noteIn.placeholder = 'سبب المسح (اختياري)';
-        noteIn.style.maxWidth = '260px';
-        acts.appendChild(noteIn);
-        acts.appendChild(
-          btn('مسح غيابات', 'ok', async () => {
-            if (!confirm('مسح غيابات ' + (s.buyer_name || 'المتدرب') + '؟ العداد يرجع صفر من الآن.')) return;
-            const { data, error: err2 } = await sb.rpc('admin_clear_trainee_noshow', {
-              p_trainee: s.trainee_id,
-              p_note: (noteIn.value || '').trim() || null,
-            });
-            if (err2) throw err2;
-            let auditNote = '';
-            try {
-              const { data: aud } = await sb
-                .from('audit_logs')
-                .select('action,new_data,created_at')
-                .eq('action', 'trainee_noshow_clear')
-                .eq('record_id', s.trainee_id)
-                .order('created_at', { ascending: false })
-                .limit(1);
-              const a = aud && aud[0];
-              if (a) {
-                auditNote =
-                  ' — السجل: مسح ' + (a.new_data && a.new_data.count_before) + ' غياب، ' + stamp(a.created_at);
-              }
-            } catch (e) {}
-            toast('الغيابات اتمسحت' + auditNote);
-            go('members');
-          })
-        );
-      }
-    })().catch((e) => {
-      nsLine.textContent = 'غيابات: ' + (e.message || e);
-    });
-  }
   const isCancelled = s.status === 'canceled' || s.status === 'cancelled';
   if (!isCancelled && (!s.confirmed_at || s.status === 'awaiting_code')) {
     acts.appendChild(
@@ -3318,18 +3067,15 @@ async function bookingsView(opts) {
   const ACTIVE = ['booked', 'active', 'pending', 'awaiting_code', 'new'];
   const CONFIRMED = ['confirmed', 'done', 'completed', 'used'];
   const CANCELED = ['canceled', 'cancelled', 'rejected', 'expired'];
-  // بند ١٥: «لم يحضر» مجموعة لوحدها في تبويبات الحجوزات.
-  const NOSHOW = ['no_show'];
   const groupOf = (st) => {
     const s = String(st || '').toLowerCase();
-    if (NOSHOW.includes(s)) return 'no_show';
     if (CONFIRMED.includes(s)) return 'confirmed';
     if (CANCELED.includes(s)) return 'canceled';
     if (ACTIVE.includes(s)) return 'active';
     return 'active';
   };
-  const GROUP_AR = { all: 'الكل', active: 'نشط', confirmed: 'مؤكد', canceled: 'ملغي', no_show: 'لم يحضر' };
-  const GROUP_CLS = { active: 'wait', confirmed: 'ok', canceled: 'no', no_show: 'no' };
+  const GROUP_AR = { all: 'الكل', active: 'نشط', confirmed: 'مؤكد', canceled: 'ملغي' };
+  const GROUP_CLS = { active: 'wait', confirmed: 'ok', canceled: 'no' };
 
   const gymFilter = (opts && opts.gym) || '';
   let tab = (opts && opts.tab) || 'all';
@@ -3347,7 +3093,7 @@ async function bookingsView(opts) {
   const inGym = gymFilter ? bookings.filter((b) => b.gym_id === gymFilter) : bookings;
   const counted = (g) => (g === 'all' ? inGym.length : inGym.filter((b) => groupOf(b.status) === g).length);
 
-  const tabChips = ['all', 'active', 'confirmed', 'canceled', 'no_show'].map((g) =>
+  const tabChips = ['all', 'active', 'confirmed', 'canceled'].map((g) =>
     btn(GROUP_AR[g] + ' — ' + counted(g), tab === g ? 'ok' : '', async () => go('bookings', { gym: gymFilter, tab: g }))
   );
   // صف الحالة كله في سطر واحد: الكل/نشط/مؤكد/ملغي — بدل ما «ملغي» ينزل لوحده.
@@ -3858,6 +3604,28 @@ async function gymView(opts) {
   }
   head.appendChild(btn('رجوع للجيمات', '', async () => go('gyms')));
   view.appendChild(head);
+  // أرقام النشاط (قرار أمير، ٢٣ ديسمبر ٢٠٢٦): عمليات مؤكدة، إلغاءات آخر
+  // لحظتين، وطلبات اشتراك ملغية. كلها من الخادم — مفيش رقم محسوب هنا،
+  // ولو القراية فشلت مفيش أرقام مخترعة (الصفحة بتكمل عادي).
+  try {
+    const counters = await sb.rpc('gym_activity_counters', { p_gym: id, p_days: 30 });
+    const c = counters && counters.data;
+    if (!counters.error && c && c.ok) {
+      const stats = el('div', 'stats');
+      const mk = (n, l) => {
+        const d = el('div', 'stat');
+        d.appendChild(el('div', 'n', String(n == null ? '—' : n)));
+        d.appendChild(el('div', 'l', l));
+        stats.appendChild(d);
+      };
+      mk(c.confirmed_ops, 'عمليات مؤكدة (٣٠ يوم)');
+      mk(c.late_cancels, 'إلغاءات آخر لحظتين');
+      mk(c.cancelled_sub_requests, 'طلبات اشتراك ملغية');
+      view.appendChild(stats);
+    }
+  } catch (e) {
+    // الأرقام مش أساس الصفحة: مفيش رسالة خطأ بتقفل شاشة الجيم.
+  }
   view.appendChild(
     el('p', 'muted', pageLive
       ? 'صفحة الجيم العامة شغالة وبتفتح من غير تسجيل دخول — أي حد عنده اللينك يشوف بيانات الجيم.'
@@ -4453,34 +4221,8 @@ async function gymsView(opts) {
     } else {
       acts.push(
         btn(g.enabled ? 'إيقاف الجيم' : 'تفعيل الجيم', g.enabled ? 'no' : 'ok', async () => {
-          let n = 0;
-          if (g.enabled) {
-            const today = new Date().toISOString().slice(0, 10);
-            const { count } = await sb
-              .from('bookings')
-              .select('id', { count: 'exact', head: true })
-              .eq('gym_id', g.id)
-              .in('status', ['booked', 'confirmed'])
-              .gte('visit_date', today);
-            n = count || 0;
-            if (!confirm('إيقاف ' + (g.name || 'الجيم') + '؟ هيتم إلغاء ' + n + ' حجز جاي، وأصحابهم هيوصلهم إشعار.')) return;
-          }
           const { error } = await sb.from('gyms').update({ enabled: !g.enabled }).eq('id', g.id);
           if (error) throw error;
-          if (g.enabled) {
-            let cancelled = n;
-            try {
-              const { data: aud } = await sb
-                .from('audit_logs')
-                .select('new_data')
-                .eq('action', 'gym_disabled_cancel_bookings')
-                .eq('record_id', g.id)
-                .order('created_at', { ascending: false })
-                .limit(1);
-              if (aud && aud[0] && aud[0].new_data && aud[0].new_data.cancelled != null) cancelled = aud[0].new_data.cancelled;
-            } catch (e) {}
-            toast('الجيم اتوقف، و' + cancelled + ' حجز اتلغى وأصحابهم اتبلغوا.');
-          }
           go('gyms', opts);
         })
       );
