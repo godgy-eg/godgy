@@ -15,47 +15,11 @@
   // أقسام لسه ملهاش شاشة مكتوبة: الضغط عليها بيطلع «حصل خطأ: render is not a function»
   // فبنخفيها لحد ما تتعمل، بدل ما تفضل أزرار بتوعد بحاجة مش موجودة.
   // شاشات بتتضاف من الملف ده مش من خريطة اللوحة — البناء بيقرا السطر ده
-  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'services', 'team'];
+  var EXTRA_VIEWS = ['broadcast', 'prices', 'support', 'password', 'governorates', 'switches', 'periods', 'services'];
   // مفيش أزرار مخفية من غير شاشة: الخمسة اللي كانوا هنا (نظرة عامة، أرباح
   // التطبيق، سجل التغييرات، الفريق، المساعدون) اتشالوا من القايمة نفسها،
   // و«سجل العمليات» بقى له شاشة حقيقية. القايمة فاضية عن قصد.
   var DEAD_VIEWS = [];
-  // أقسام الفريق: نفس المفاتيح اللي admin_can() بتقراها في قاعدة البيانات
-  // (السياسات ودوال السيرفر). الشاشة بتحفظ المفاتيح دي في admin_permissions،
-  // ومفيش مفتاح مخترع هنا.
-  var TEAM_SECTIONS = {
-    gyms: 'الجيمات والحجوزات',
-    bookings: 'الحجوزات',
-    receipts: 'الإيصالات والمدفوعات',
-    commission: 'العمولات',
-    prices: 'الأسعار والباقات',
-    switches: 'مفاتيح الخدمات',
-    users: 'المستخدمون',
-    tickets: 'تذاكر الدعم',
-    broadcast: 'إشعار عام',
-    earnings: 'أرباح التطبيق',
-    audit: 'سجل العمليات',
-    assistants: 'المساعدون'
-  };
-  // كل شاشة في اللوحة بتنتمي لقسم واحد. الأدمن المساعد مايشوفش غير شاشات
-  // الأقسام اللي متعلمة له.
-  var VIEW_SECTION = {
-    gyms: 'gyms', gympoints: 'gyms', governorates: 'gyms', areas: 'gyms', ratings: 'gyms',
-    members: 'users', users: 'users', freesale: 'gyms',
-    bookings: 'bookings',
-    wallets: 'receipts', payments: 'receipts', settings: 'receipts',
-    presence: 'audit', violations: 'audit',
-    commission: 'commission', prices: 'prices', ads: 'prices',
-    switches: 'switches', services: 'switches',
-    support: 'tickets', queues: 'tickets', ops: 'tickets',
-    broadcast: 'broadcast', reports: 'earnings', audit: 'audit',
-    team: 'assistants'
-  };
-  // null = مفيش تقييد (أدمن عام)، أو مصفوفة أقسام الأدمن المساعد
-  var MY_SECTIONS = null;
-  var SECTIONS_LOADED = false;
-  // القراءة نفسها فشلت (نت قطع) — مش معناها إن مفيش صلاحية
-  var ROLE_READ_FAILED = false;
   var IS_MAIN = null; // null = لسه بنسأل، false = أدمن مساعد، true = الأدمن العام
   var RESOLVED_UID = null; // الحساب اللي قريتله الصلاحية (عشان لو اتغير الحساب نقرا تاني)
   // اسم اللي داخل ودوره — بيتقروا من نفس صف profiles اللي بنقرا منه الصلاحية،
@@ -191,30 +155,11 @@
       support: function () { return supportView(); },
       prices: function () { return pricesView(); },
       switches: function () { return switchesView(); },
+      periods: function () { return periodsView(); },
       services: function () { return servicesView(); },
-      team: function () { return teamView(); },
       broadcast: function () { return broadcastsView(); }
     };
     window.go = async function (name, opts) {
-      try { await resolveRole(); } catch (e) {}
-      if (!sectionAllowed(name)) {
-        var host0 = document.getElementById('view');
-        if (host0) {
-          host0.innerHTML = '';
-          var c0 = document.createElement('div');
-          c0.className = 'card';
-          var h0 = document.createElement('h2');
-          h0.textContent = ROLE_READ_FAILED ? 'مش قادرين نتأكد من صلاحياتك' : 'مش من صلاحياتك';
-          var p0 = document.createElement('p');
-          p0.className = 'muted';
-          p0.textContent = ROLE_READ_FAILED
-            ? 'النت قطع وإحنا بنقرا حسابك، فمش عارفين نوريك إيه. اضغط تحديث وجرب تاني — مفيش حاجة اتغيرت في حسابك.'
-            : 'الشاشة دي في قسم مش متعلم ليك. لو محتاجها، الأدمن العام هو اللي بيضيفها.';
-          c0.appendChild(h0); c0.appendChild(p0); host0.appendChild(c0);
-        }
-        revealView(name);
-        return;
-      }
       if (routes[name]) {
         // الجلسة الأول: شاشة فاضية بسبب جلسة راحت مش «مفيش حاجة»
         if (typeof window.sessionOk === 'function' && !(await window.sessionOk())) {
@@ -307,7 +252,7 @@
      بس، ومفيش رسالة إنجليزي من قاعدة البيانات بتوصل للمستخدم. */
   async function pricesView() {
     var v = document.getElementById('view');
-    var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
+    var el = window.el, btn = window.btn, toast = window.toast;
     var money = window.money || function (n) { return n + ' ج.م'; };
     await resolveRole();
 
@@ -614,278 +559,6 @@
     // publish_fees هو المصدر الوحيد لأسعار النشر. جداول الأسعار القديمة
     // (ad_day_prices / offer_day_prices) اتشالت من قاعدة البيانات، فمفيش
     // شاشة بتقراها ومفيش رقم تاني ممكن يختلف مع الجدول الأساسي.
-
-    /* ── باقات الشحن ──
-       gym_packages هي اللي التطبيق بيقرا منها شاشة «اشحن باقة»
-       (gym_package_options: مفعّلة بس، مرتبة). المبلغ والبونص من الصف،
-       والرصيد اللي بيتشحن = المبلغ + البونص، والسيرفر بياخده من الصف نفسه
-       (guard_payment_amount) مش من التطبيق. كل حفظ بيتقرا تاني من السيرفر. */
-    var pk = await sb.from('gym_packages').select('id,label,amount,bonus,enabled,sort,updated_at').order('sort').order('amount');
-    var pkCard = el('div', 'card');
-    pkCard.appendChild(el('h2', null, 'باقات الشحن'));
-    pkCard.appendChild(el('p', 'muted',
-      'دي الباقات اللي صاحب الجيم بيشحن بيها رصيده من التطبيق. الرصيد اللي بيوصل = المبلغ + البونص. ' +
-      'لو الباقة متقفلة، مش بتظهر في التطبيق خالص.'));
-
-    if (pk.error) {
-      pkCard.appendChild(el('p', 'muted', 'مش قادرين نقرا الباقات من السيرفر: ' + arErr(pk.error) + ' — القايمة مش معروضة، وده مش إن مفيش باقات.'));
-      pkCard.appendChild(btn('حاول تاني', '', function () { go('prices'); }));
-      v.appendChild(pkCard);
-    } else {
-      var pkRows = (pk.data || []).slice().sort(function (a, b) {
-        return (Number(a.sort) || 0) - (Number(b.sort) || 0) || (Number(a.amount) || 0) - (Number(b.amount) || 0);
-      });
-
-      if (!pkRows.length) {
-        pkCard.appendChild(el('p', 'muted',
-          'الجدول موجود على السيرفر ورجع فاضي — يعني مفيش باقة متسجلة دلوقتي (وده مش خطأ في القراءة). أضف أول باقة من تحت.'));
-      }
-
-      var pkList = el('div', 'list');
-      pkRows.forEach(function (p) {
-        var on = p.enabled !== false;
-        var acts = [];
-        if (IS_MAIN === true) {
-          var wrap = el('div', 'row');
-          wrap.style.gap = '6px';
-          wrap.style.alignItems = 'center';
-          var aIn = document.createElement('input');
-          aIn.type = 'number'; aIn.min = '0'; aIn.step = '1'; aIn.style.width = '100px';
-          aIn.value = String(p.amount == null ? '' : p.amount);
-          aIn.placeholder = 'المبلغ';
-          var bIn = document.createElement('input');
-          bIn.type = 'number'; bIn.min = '0'; bIn.step = '1'; bIn.style.width = '100px';
-          bIn.value = String(p.bonus == null ? '' : p.bonus);
-          bIn.placeholder = 'البونص';
-          wrap.appendChild(aIn);
-          wrap.appendChild(bIn);
-          wrap.appendChild(btn('حفظ', '', async function () {
-            var amt = amountOf(aIn.value);
-            var bon = amountOf(bIn.value == null ? '' : bIn.value);
-            if (amt == null || amt <= 0) { toast('المبلغ لازم يكون رقم صحيح أكبر من صفر.', true); return; }
-            if (bon == null) { toast('البونص لازم يكون رقم صحيح، صفر أو أكتر.', true); return; }
-            var up = await sb.from('gym_packages')
-              .update({ amount: amt, bonus: bon, updated_at: new Date().toISOString() })
-              .eq('id', p.id).select('id,amount,bonus');
-            if (up.error) { toast('السيرفر رفض: ' + arErr(up.error), true); return; }
-            if (!up.data || !up.data.length) { toast('السيرفر ما حفظش التغيير.', true); return; }
-            if (Number(up.data[0].amount) !== amt || Number(up.data[0].bonus) !== bon) {
-              toast('السيرفر حفظ أرقام مختلفة: ' + up.data[0].amount + ' / ' + up.data[0].bonus, true); return;
-            }
-            toast('اتحفظت: ' + p.label + ' — ' + money(amt) + (bon > 0 ? ' + ' + bon + ' بونص' : ''));
-            go('prices');
-          }));
-          acts.push(wrap);
-
-          acts.push(btn(on ? 'إيقاف' : 'تشغيل', on ? 'no' : 'ok', async function () {
-            var up = await sb.from('gym_packages')
-              .update({ enabled: !on, updated_at: new Date().toISOString() })
-              .eq('id', p.id).select('id,enabled');
-            if (up.error) { toast('السيرفر رفض: ' + arErr(up.error), true); return; }
-            if (!up.data || !up.data.length) { toast('السيرفر ما حفظش التغيير.', true); return; }
-            if (Boolean(up.data[0].enabled) !== !on) { toast('السيرفر رجع حالة مختلفة — راجع القايمة.', true); return; }
-            toast((!on ? 'اتفتحت: ' : 'اتقفلت: ') + p.label);
-            go('prices');
-          }));
-        }
-        pkList.appendChild(item(p.label, 'المبلغ ' + money(Number(p.amount) || 0) +
-          ' • البونص ' + (Number(p.bonus) || 0) + ' ج.م • الرصيد اللي بيوصل ' +
-          money((Number(p.amount) || 0) + (Number(p.bonus) || 0)) +
-          '\nالترتيب ' + (Number(p.sort) || 0),
-          { text: on ? 'مفتوحة' : 'مقفولة', cls: on ? 'ok' : 'no' }, acts));
-      });
-      pkCard.appendChild(pkList);
-
-      if (IS_MAIN === true) {
-        var addPk = el('div', 'card');
-        addPk.appendChild(el('h3', null, 'أضف باقة'));
-        addPk.appendChild(el('label', null, 'اسم الباقة'));
-        var lIn = document.createElement('input');
-        lIn.type = 'text';
-        lIn.placeholder = 'مثال: ٥٠٠ ج.م';
-        addPk.appendChild(lIn);
-        var addRow = el('div', 'row');
-        addRow.style.gap = '6px';
-        addRow.style.alignItems = 'center';
-        var pAmt = document.createElement('input');
-        pAmt.type = 'number'; pAmt.min = '1'; pAmt.step = '1'; pAmt.style.width = '110px'; pAmt.placeholder = 'المبلغ';
-        var pBon = document.createElement('input');
-        pBon.type = 'number'; pBon.min = '0'; pBon.step = '1'; pBon.style.width = '110px'; pBon.placeholder = 'البونص';
-        pBon.value = '0';
-        addRow.appendChild(pAmt);
-        addRow.appendChild(pBon);
-        addRow.appendChild(btn('إضافة', 'primary', async function () {
-          var label = cleanLabel(lIn.value);
-          if (!label) { toast('اكتب اسم الباقة.', true); return; }
-          var amt = amountOf(pAmt.value);
-          var bon = amountOf(pBon.value);
-          if (amt == null || amt <= 0) { toast('المبلغ لازم يكون رقم صحيح أكبر من صفر.', true); return; }
-          if (bon == null) { toast('البونص لازم يكون رقم صحيح، صفر أو أكتر.', true); return; }
-          var maxSort = 0;
-          pkRows.forEach(function (x) { maxSort = Math.max(maxSort, Number(x.sort) || 0); });
-          var ins = await sb.from('gym_packages')
-            .insert({ label: label, amount: amt, bonus: bon, enabled: true, sort: maxSort + 1 })
-            .select('id,label,amount,bonus,enabled');
-          if (ins.error) { toast('السيرفر رفض الإضافة: ' + arErr(ins.error), true); return; }
-          if (!ins.data || !ins.data.length) { toast('السيرفر ما رجّعش صف بعد الإضافة — الإضافة مش مؤكدة.', true); return; }
-          var rb = await sb.from('gym_packages').select('id,label,amount,bonus,enabled').eq('label', label).limit(1);
-          if (rb.error || !rb.data || !rb.data.length) { toast('الباقة مش ظاهرة في القراءة التانية — راجع القايمة.', true); return; }
-          toast('اتضافت: ' + rb.data[0].label + ' — ' + money(Number(rb.data[0].amount)) + ' + ' + Number(rb.data[0].bonus) + ' بونص');
-          go('prices');
-        }));
-        addPk.appendChild(addRow);
-        addPk.appendChild(el('p', 'muted', 'الرصيد اللي بيوصل لصاحب الجيم = المبلغ + البونص. السيرفر بياخد الرقمين من الصف، مش من التطبيق.'));
-        pkCard.appendChild(addPk);
-      } else {
-        pkCard.appendChild(el('p', 'muted', 'الإضافة والتعديل للأدمن العام بس — القايمة فوق للعرض.'));
-      }
-      v.appendChild(pkCard);
-    }
-  }
-
-  /* ---------- الفريق والصلاحيات ----------
-     نفس نموذج قاعدة البيانات اللي كان في اللوحة القديمة (commit 9b1d6b8):
-     admin_assistants = مين في الفريق، admin_permissions = أي قسم لكل واحد.
-     كل قراءة وكتابة من دوال السيرفر team_list / team_add / team_save /
-     team_remove، وكلها main-admin بس على السيرفر — الأزرار هنا مش الحماية.
-     الأدمن المساعد بيشوف القايمة لو عنده قسم «المساعدون»، ومايقدرش يعدّل. */
-  async function teamView() {
-    var v = document.getElementById('view');
-    var el = window.el, btn = window.btn, toast = window.toast;
-    await resolveRole();
-
-    v.appendChild(el('h2', null, 'الفريق والصلاحيات'));
-    v.appendChild(el('p', 'muted',
-      'الأدمن الرئيسي بس اللي بيضيف ويعدل ويشيل. الصلاحيات متطبقة في قاعدة البيانات مش في الأزرار: ' +
-      'الأدمن المساعد مابيشوفش غير الأقسام اللي متعلمة له، والسيرفر بيرفض أي حاجة برّه صلاحياته.'));
-
-    var r = await sb.rpc('team_list');
-    if (r.error) {
-      var ec = el('div', 'card');
-      ec.appendChild(el('h2', null, 'مش قادرين نقرا الفريق'));
-      ec.appendChild(el('p', 'muted', 'السيرفر رفض القراءة: ' + String(r.error.message || r.error.details || 'خطأ مش معروف') +
-        ' — القايمة مش معروضة، وده مش إن مفيش فريق.'));
-      ec.appendChild(btn('حاول تاني', '', function () { go('team'); }));
-      v.appendChild(ec);
-      return;
-    }
-    var rows = r.data || [];
-
-    function sectionBoxes(preselected) {
-      var wrap = el('div');
-      var boxes = {};
-      Object.keys(TEAM_SECTIONS).forEach(function (k) {
-        var lab = document.createElement('label');
-        lab.style.display = 'flex';
-        lab.style.alignItems = 'center';
-        lab.style.gap = '6px';
-        lab.style.margin = '2px 0';
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = (preselected || []).indexOf(k) !== -1;
-        boxes[k] = cb;
-        var sp = el('span', null, TEAM_SECTIONS[k]);
-        sp.style.whiteSpace = 'nowrap';
-        lab.appendChild(cb);
-        lab.appendChild(sp);
-        wrap.appendChild(lab);
-      });
-      return { el: wrap, boxes: boxes };
-    }
-
-    if (IS_MAIN === true) {
-      var add = el('div', 'card');
-      add.appendChild(el('h3', null, 'ضيف واحد للفريق'));
-      add.appendChild(el('p', 'muted', 'الإيميل لازم يكون حساب مسجل في المنصة بالفعل. لو مش مسجل، الحساب بيتعمل من التطبيق الأول.'));
-      add.appendChild(el('label', null, 'الإيميل'));
-      var eIn = document.createElement('input');
-      eIn.type = 'email';
-      eIn.dir = 'ltr';
-      eIn.placeholder = 'name@example.com';
-      add.appendChild(eIn);
-      add.appendChild(el('label', null, 'الاسم'));
-      var nIn = document.createElement('input');
-      nIn.type = 'text';
-      add.appendChild(nIn);
-      add.appendChild(el('p', 'muted', 'الأقسام المسموحة'));
-      var addBoxes = sectionBoxes([]);
-      add.appendChild(addBoxes.el);
-      add.appendChild(btn('أضف', 'primary', async function () {
-        var email = String(eIn.value || '').trim();
-        if (!email) { toast('اكتب الإيميل.', true); return; }
-        var secs = Object.keys(addBoxes.boxes).filter(function (k) { return addBoxes.boxes[k].checked; });
-        var res = await sb.rpc('team_add', { p_email: email, p_name: String(nIn.value || '').trim(), p_sections: secs });
-        if (res.error) { toast('السيرفر رفض الإضافة: ' + String(res.error.message || ''), true); return; }
-        var back = await sb.rpc('team_list');
-        var got = (back.data || []).filter(function (x) { return String(x.email || '').toLowerCase() === email.toLowerCase(); });
-        if (!got.length) { toast('الإضافة مش ظاهرة في القراءة التانية — راجع القايمة.', true); return; }
-        var savedSecs = (got[0].sections || []).slice().sort().join(',');
-        if (savedSecs !== secs.slice().sort().join(',')) { toast('السيرفر حفظ أقسام مختلفة: ' + (savedSecs || 'ولا قسم'), true); return; }
-        toast('اتضاف: ' + (got[0].email || email) + ' — ' + (secs.length ? secs.length + ' قسم' : 'ولا قسم'));
-        go('team');
-      }));
-      v.appendChild(add);
-    }
-
-    var listCard = el('div', 'card');
-    listCard.appendChild(el('h2', null, 'الفريق — ' + rows.length));
-    if (!rows.length) {
-      listCard.appendChild(el('p', 'muted', 'القراءة رجعت فاضية: مفيش حد متسجل في الفريق دلوقتي. أضف أول واحد من فوق.'));
-    }
-    rows.forEach(function (x) {
-      var on = x.active !== false;
-      var secs = x.sections || [];
-      var isMainRow = x.main_admin === true;
-      var card = el('div', 'card');
-      card.appendChild(el('h3', null, (x.name || x.email || x.user_id) + (isMainRow ? ' — الأدمن العام' : '')));
-      card.appendChild(el('p', 'muted',
-        'الإيميل: ' + (x.email || '—') + '\n' +
-        'الأقسام: ' + (secs.length ? secs.map(function (k) { return TEAM_SECTIONS[k] || k; }).join('، ') : 'ولا قسم') + '\n' +
-        'آخر دخول: ' + (x.last_sign_in_at ? String(x.last_sign_in_at).slice(0, 16).replace('T', ' ') : '—')));
-      if (IS_MAIN === true && !isMainRow) {
-        var boxes = sectionBoxes(secs);
-        card.appendChild(boxes.el);
-        var acts = el('div', 'row');
-        acts.style.gap = '6px';
-        acts.appendChild(btn('حفظ الصلاحيات', '', async function () {
-          var want = Object.keys(boxes.boxes).filter(function (k) { return boxes.boxes[k].checked; });
-          var res = await sb.rpc('team_save', { p_user_id: x.user_id, p_name: x.name || '', p_active: on, p_sections: want });
-          if (res.error) { toast('السيرفر رفض: ' + String(res.error.message || ''), true); return; }
-          var back = await sb.rpc('team_list');
-          var got = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
-          if (!got.length) { toast('التغيير مش ظاهر في القراءة التانية.', true); return; }
-          var savedSecs = (got[0].sections || []).slice().sort().join(',');
-          if (savedSecs !== want.slice().sort().join(',')) { toast('السيرفر حفظ أقسام مختلفة: ' + (savedSecs || 'ولا قسم'), true); return; }
-          toast('اتحفظت: ' + (x.email || '') + ' — ' + (want.length ? want.length + ' قسم' : 'ولا قسم'));
-          go('team');
-        }));
-        acts.appendChild(btn(on ? 'إيقاف' : 'تشغيل', on ? 'no' : 'ok', async function () {
-          var res = await sb.rpc('team_save', { p_user_id: x.user_id, p_name: x.name || '', p_active: !on, p_sections: secs });
-          if (res.error) { toast('السيرفر رفض: ' + String(res.error.message || ''), true); return; }
-          var back = await sb.rpc('team_list');
-          var got = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
-          if (!got.length) { toast('مش قادرين نتأكد من التغيير.', true); return; }
-          if (Boolean(got[0].active) !== !on) { toast('السيرفر رجع حالة مختلفة — راجع القايمة.', true); return; }
-          toast((!on ? 'اتفتح: ' : 'اتقفل: ') + (x.email || ''));
-          go('team');
-        }));
-        acts.appendChild(btn('شيل', 'no', async function () {
-          var res = await sb.rpc('team_remove', { p_user_id: x.user_id });
-          if (res.error) { toast('السيرفر رفض الشيل: ' + String(res.error.message || ''), true); return; }
-          var back = await sb.rpc('team_list');
-          var still = (back.data || []).filter(function (y) { return y.user_id === x.user_id; });
-          if (still.length) { toast('الصف لسه موجود بعد الشيل — راجع القايمة.', true); return; }
-          toast('اتشال: ' + (x.email || ''));
-          go('team');
-        }));
-        card.appendChild(acts);
-      } else if (!isMainRow) {
-        card.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس — الصلاحيات فوق للعرض.'));
-      }
-      card.appendChild(el('p', 'muted', on ? 'الحساب شغال.' : 'الحساب متوقف — مابيشوفش ولا شاشة.'));
-      listCard.appendChild(card);
-    });
-    v.appendChild(listCard);
   }
 
   /* ---------- تذاكر الدعم ----------
@@ -1271,9 +944,9 @@
      فبنقرا الأعمدة القديمة وبصنّف الأنواع المميزة بقايمة معروفة. الشاشة تفضل
      شغالة في الحالتين، و«مش قادر أقرا» بتفضل مختلفة عن «مفيش صفوف». */
   var FEATURE_KINDS = ['freeze', 'resale', 'offers'];
-  var SW_SCHEMA = { category: false, days: false, name_en: false, checked: false, note: '' };
+  var SW_SCHEMA = { category: false, days: false, checked: false, note: '' };
   var LAST_ADDED_KIND = '';
-  // شاشة إضافة الأنواع اتفعّلت: عمودي
+  // شاشة إضافة الأنواع وشاشة الفترات اتفعّلوا: جدول period_labels وعمودي
   // category و days بقوا على السيرفر (ترحيل 16). لو السيرفر رجّع خطأ، الشاشة
   // بتقول «مش قادرين نقرا» — مابتقولش «مفيش» ولا بتوعد بزر مش موجود.
   var KIND_AUTHORING_LIVE = true;
@@ -1290,29 +963,22 @@
   async function readSwitchRows() {
     // source: المفتاح جاي من خدمة (اتولد معاها) ولا من قايمة المنصة.
     var withSource = await sb.from('service_switches')
-      .select('kind,label,name_en,enabled,category,days,source,service_id,mode').order('kind');
+      .select('kind,label,enabled,category,days,source,service_id').order('kind');
     if (!withSource.error) {
-      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: true, mode: true, note: '' };
+      SW_SCHEMA = { category: true, days: true, checked: true, source: true, note: '' };
       return withSource.data || [];
     }
     var full = await sb.from('service_switches')
-      .select('kind,label,name_en,enabled,category,days').order('kind');
-    if (!full.error) {
-      SW_SCHEMA = { category: true, days: true, name_en: true, checked: true, source: false, note: '' };
-      return full.data || [];
-    }
-    // عمود الاسم الإنجليزي لسه مش على السيرفر؟ بنقرا من غيره بدل ما الشاشة تقع.
-    var withEn = await sb.from('service_switches')
       .select('kind,label,enabled,category,days').order('kind');
-    if (!withEn.error) {
-      SW_SCHEMA = { category: true, days: true, name_en: false, checked: true, source: false, note: '' };
-      return withEn.data || [];
+    if (!full.error) {
+      SW_SCHEMA = { category: true, days: true, checked: true, source: false, note: '' };
+      return full.data || [];
     }
     var base = await sb.from('service_switches').select('kind,label,enabled').order('kind');
     if (base.error) throw base.error;
     SW_SCHEMA = {
-      category: false, days: false, name_en: false, checked: true,
-      note: String((withEn.error && (withEn.error.message || withEn.error.details)) || (withEn.error && withEn.error.code) || '')
+      category: false, days: false, checked: true,
+      note: String((full.error && (full.error.message || full.error.details)) || (full.error && full.error.code) || '')
     };
     return base.data || [];
   }
@@ -1365,14 +1031,6 @@
     nameIn.placeholder = 'مثال: بادل';
     card.appendChild(nameIn);
 
-    // الاسم الإنجليزي: اختياري. فاضي = الوضع الإنجليزي في التطبيق بيعرض العربي.
-    card.appendChild(el('label', null, 'الاسم الإنجليزي (اختياري)'));
-    var nameEnIn = document.createElement('input');
-    nameEnIn.type = 'text';
-    nameEnIn.placeholder = 'Example: Padel';
-    nameEnIn.dir = 'ltr';
-    card.appendChild(nameEnIn);
-
     card.appendChild(el('label', null, 'النوع'));
     var modeSel = document.createElement('select');
     [['visit', 'زيارة — الحجز بمرة'], ['sub', 'اشتراك — بفترة أيام']].forEach(function (o) {
@@ -1422,8 +1080,6 @@
       var key = nextKindKey(mode, rows);
       var payload = { kind: key, label: label, enabled: true, category: 'service' };
       if (days != null) payload.days = days;
-      var nameEn = cleanLabel(nameEnIn.value);
-      if (nameEn && SW_SCHEMA.name_en) payload.name_en = nameEn;
       payload.updated_at = new Date().toISOString();
 
       var res = await sb.from('service_switches').insert(payload).select();
@@ -1434,9 +1090,7 @@
       }
       // قراءة تانية: الصف اللي على السيرفر هو اللي إحنا بعتاه؟
       var rb = await sb.from('service_switches')
-        .select(SW_SCHEMA.name_en
-          ? 'kind,label,name_en,enabled,category,days'
-          : 'kind,label,enabled,category,days').eq('kind', key).maybeSingle();
+        .select('kind,label,enabled,category,days').eq('kind', key).maybeSingle();
       if (rb.error || !rb.data) {
         toast('الصف مش ظاهر في القراءة التانية — راجع القايمة قبل ما تعتمد.', true);
         return;
@@ -1448,22 +1102,6 @@
       go('switches');
     }));
     return card;
-  }
-
-  // نداء دالة email-switch على السيرفر. بترجع {error} أو رد الدالة زي ما هو.
-  async function emCall(body) {
-    var res = await sb.functions.invoke('email-switch', { body: body });
-    if (res.error) {
-      var msg = res.error.message || 'فشل النداء';
-      try {
-        if (res.error.context && res.error.context.json) {
-          var j = await res.error.context.json();
-          if (j && j.error) msg = j.error;
-        }
-      } catch (_e) {}
-      return { error: msg };
-    }
-    return res.data || {};
   }
 
   async function switchesView() {
@@ -1542,39 +1180,10 @@
       var own = (pct[r.kind] != null) ? pct[r.kind] : null;
       var fromService = SW_SCHEMA.source && r.source === 'service';
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
-        'التصنيف: ' + (r.mode === 'subscription' ? 'اشتراكات' : 'حجوزات') + '\n' +
         'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
         (own == null ? ' (العامة)' : '') + '\n' + blast(r.kind) +
-        (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '') +
-        (SW_SCHEMA.name_en ? '\nالإنجليزي: ' + (r.name_en || '— (هيرجع للعربي)') : '');
+        (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
       var acts = [];
-
-      // الاسم الإنجليزي لنوع الخدمة: الأدمن العام بس. فاضي = الوضع الإنجليزي بيرجع للعربي.
-      if (IS_MAIN === true && SW_SCHEMA.name_en) {
-        var enWrap = el('div', 'row');
-        enWrap.style.gap = '6px';
-        var enIn = document.createElement('input');
-        enIn.type = 'text';
-        enIn.dir = 'ltr';
-        enIn.style.width = '150px';
-        enIn.placeholder = 'English name';
-        enIn.value = r.name_en || '';
-        enWrap.appendChild(enIn);
-        enWrap.appendChild(btn('حفظ الإنجليزي', '', async function () {
-          var val = cleanLabel(enIn.value);
-          var up = await sb.from('service_switches')
-            .update({ name_en: val || null, updated_at: new Date().toISOString() })
-            .eq('kind', r.kind).select('kind,name_en');
-          if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
-          if (!up.data || !up.data.length) { toast('السيرفر ما حفظش الاسم الإنجليزي.', true); return; }
-          if (String(up.data[0].name_en || '') !== val) {
-            toast('السيرفر حفظ قيمة مختلفة: ' + (up.data[0].name_en || '—'), true); return;
-          }
-          toast('الإنجليزي بقى: ' + (val || '— (هيرجع للعربي)'));
-          go('switches');
-        }));
-        acts.push(enWrap);
-      }
 
 
       acts.push(btn(r.enabled ? 'إيقاف' : 'تفعيل', r.enabled ? 'no' : 'primary', async function () {
@@ -1644,68 +1253,10 @@
     /* ── مفاتيح التطبيق: app_switches → godgy_app_switch ── */
     var appSw = await sb.from('app_switches').select('*').maybeSingle();
     if (appSw.error) throw appSw.error;
-
-    /* ── تأكيد الإيميل عند التسجيل ──
-       ده مش إعداد عندنا في القاعدة: هو إعداد على GoTrue نفسه (mailer_autoconfirm).
-       عشان كده الزرار بينادي دالة email-switch على السيرفر، والدالة هي اللي
-       بتغيّر الإعداد على سوبابيز. الحالة اللي بتتعرض هنا هي اللي سوبابيز قبلته
-       فعلًا — مفيش تبديل على الشاشة من غير ما السيرفر يقبل. */
-    var emCard = el('div', 'card');
-    emCard.appendChild(el('h2', null, 'تأكيد الإيميل عند التسجيل'));
-    emCard.appendChild(el('p', 'muted',
-      'المفتاح ده بيحدد المتدرب الجديد يقدر يدخل على طول بعد ما يسجّل، ولا لازم يفتح إيميله ويأكد الأول. التغيير بيتم على سيرفر سوبابيز نفسه، وبياخد ثواني معدودة لحد ما يشتغل — مفيش نسخة جديدة من التطبيق، والنسخة اللي معاه شغالة في الحالتين.'));
-    var emRow = appSw.data;
-    if (!emRow || typeof emRow.email_confirm_signup === 'undefined') {
-      emCard.appendChild(el('p', 'muted',
-        'المفتاح لسه مش على السيرفر (عمود email_confirm_signup مش موجود) — نفّذ تحديث قاعدة البيانات 177 الأول.'));
-    } else {
-      var emOn = emRow.email_confirm_signup !== false;
-      var emActs = [];
-      if (IS_MAIN === true) {
-        emActs.push(btn(emOn ? 'اقفله — التسجيل يدخل على طول' : 'شغّله — لازم يأكد إيميله',
-          emOn ? 'no' : 'primary', async function () {
-            var want = !emOn;
-            if (!want && !confirm('متأكد؟ وانت مقفول، أي حد بيكتب أي إيميل بيدخل على طول — حتى لو الإيميل مش بتاعه.')) return;
-            toast('بنكلّم سوبابيز…');
-            var d = await emCall({ action: 'set', require: want });
-            if (d.error) { toast('السيرفر رفض: ' + d.error, true); return; }
-            toast(want
-              ? 'السيرفر قبل: تأكيد الإيميل شغّال — الحساب الجديد لازم يأكد قبل الدخول (بيشتغل خلال ثواني)'
-              : 'السيرفر قبل: التسجيل بيدخل على طول من غير تأكيد (بيشتغل خلال ثواني)');
-            go('switches');
-          }));
-        emActs.push(btn('تحقق من السيرفر', '', async function () {
-          toast('بنسأل سوبابيز…');
-          var d = await emCall({ action: 'read' });
-          if (d.error) { toast('السيرفر رفض: ' + d.error, true); return; }
-          toast(d.in_sync
-            ? 'متطابق: اللي على سوبابيز زي اللي عندنا'
-            : 'مش متطابق — اللي على سوبابيز: ' + (d.server_autoconfirm ? 'مقفول (دخول فوري)' : 'مطلوب تأكيد'),
-            !d.in_sync);
-        }));
-      }
-      var emSub = emOn
-        ? 'شغّال: المتدرب بيعمل حساب، الخادم بيبعتله رسالة تأكيد، وما بيدخلش قبل ما يفتحها. ده الصح قبل الإطلاق الحقيقي.'
-        : 'مقفول: أي حد بيكتب أي إيميل بيدخل على طول — حتى لو الإيميل مش بتاعه. مناسب للتجربة وأول الإطلاق، ومش أمان تسيبه مقفول على المدى الطويل.';
-      if (emRow.email_confirm_synced_at) {
-        var emWhen = emRow.email_confirm_synced_at;
-        try {
-          emWhen = new Date(emWhen).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short', hour12: true });
-        } catch (_e) {}
-        emSub += '\nآخر مرة السيرفر أكّد الإعداد: ' + emWhen;
-      }
-      emCard.appendChild(item('تأكيد الإيميل', emSub,
-        emOn ? { text: 'مطلوب', cls: 'ok' } : { text: 'مقفول — دخول فوري', cls: 'no' }, emActs));
-      if (IS_MAIN !== true) emCard.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس.'));
-      emCard.appendChild(el('p', 'muted',
-        'وانت مقفول، رسالة التأكيد مش بتتبعت أصلًا. ولما ترجّعه شغّال، الحسابات اللي اتعملت وانت مقفول بتفضل زي ما هي — مش بتتأثر.'));
-    }
-    v.appendChild(emCard);
-
     var appCard = el('div', 'card');
     appCard.appendChild(el('h2', null, 'مفاتيح التطبيق'));
     appCard.appendChild(el('p', 'muted',
-      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن. الشحن في التطبيق تحويل بإيصال بس — مفيش شحن فوري، فمفيش مفتاح ليه.'));
+      'دي مفاتيح عامة على التطبيق كله، مش على نوع خدمة: طلبات العضوية (الاشتراكات الجديدة) والشحن.'));
     if (!appSw.data) {
       appCard.appendChild(el('p', 'muted', 'السيرفر رجّع من غير صف مفاتيح تطبيق — مفيش حاجة نعرضها، وده مش نفس إن المفاتيح كلها شغالة.'));
     } else {
@@ -1716,6 +1267,7 @@
       var APP_AR = {
         membership_requests: 'استقبال طلبات العضوية (اشتراكات جديدة)',
         topup_manual: 'الشحن اليدوي (تحويل وإيصال)',
+        topup_instant: 'الشحن الفوري',
         offer_publish_free: 'نشر العروض مجاني',
         ad_publish_free: 'نشر الإعلانات مجاني'
       };
@@ -2012,8 +1564,6 @@
     await resolveRole();
 
     var rows = [
-      { key: 'freeze_day_percent', label: 'نسبة سعر التجميد من سعر اليوم',
-        hint: 'سعر يوم التجميد = (سعر الاشتراك ÷ أيام الاشتراك) × النسبة دي. 30 يعني 30%.' },
       { key: 'freeze_app_percent', label: 'نسبة التطبيق في التجميد',
         hint: 'دي الوحيدة اللي بتخرج من محفظة الجيم.' },
       { key: 'resale_buyer_markup_percent', label: 'الزيادة على المشتري في إعادة البيع',
@@ -2057,14 +1607,12 @@
       var holds = buyer - seller;
       function bad(v) { return !isFinite(v) || v < 0 || v > 100; }
       var out = {
-        freeze_day_percent: 'مثال: اشتراك 600 ج.م في شهر 30 يوم — سعر اليوم 20 ج.م، ويوم التجميد ' + money(rnd(20 * pctOf('freeze_day_percent') / 100)) + '.',
         freeze_app_percent: 'مثال: اشتراك 300 ج.م في شهر 30 يوم و6 أيام تجميد = 60 ج.م. التطبيق بياخد ' + money(rnd(fbase * fa / 100)) + ' من محفظة الجيم.',
         resale_buyer_markup_percent: 'مثال: بيع بـ 500 ج.م — المشتري بيدفع ' + money(buyer) + '.',
         resale_seller_deduction_percent: 'نفس المثال: البائع بياخد ' + money(seller) + '.',
         resale_app_percent: 'نفس المثال: التطبيق بياخد ' + money(appCharge) + ' من محفظة الجيم؛ الجيم بيمسك ' + money(holds) + ' كاش وبيفضل معاه ' + money(holds - appCharge) + '.'
       };
       var vals = {
-        freeze_day_percent: pctOf('freeze_day_percent'),
         freeze_app_percent: fa, resale_buyer_markup_percent: bm,
         resale_seller_deduction_percent: sd, resale_app_percent: ap
       };
@@ -2078,7 +1626,7 @@
 
     var frag = document.createDocumentFragment();
     var card = el('div', 'card');
-    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — خمسة أرقام'));
+    card.appendChild(el('h2', null, 'فلوس التجميد وإعادة البيع — أربعة أرقام'));
     card.appendChild(el('p', 'muted',
       'التجميد: المتدرب بيدفع رسوم التجميد كاش في الجيم، والتطبيق بياخد نسبته من محفظة الجيم. ' +
       'إعادة البيع: المشتري بيدفع سعر البيع + زيادته، والبائع بياخد سعر البيع − خصمه، والجيم بيمسك الفرق كاش، ' +
@@ -2226,64 +1774,6 @@
     box.classList.remove('hidden');
   }
 
-  // الأقسام اللي الحساب ده مسموح له بيها، من admin_permissions نفسه.
-  // الأدمن العام (main_admin) مش متقيد بحاجة. الأدمن المساعد اللي مش active
-  // أو مش مسجل في admin_assistants = ولا قسم.
-  async function loadMySections() {
-    if (IS_MAIN === true) { MY_SECTIONS = null; SECTIONS_LOADED = true; return; }
-    MY_SECTIONS = [];
-    try {
-      var s = await sb.auth.getSession();
-      var uid = s && s.data && s.data.session && s.data.session.user && s.data.session.user.id;
-      if (uid) {
-        var a = await sb.from('admin_assistants').select('user_id,active').eq('user_id', uid).maybeSingle();
-        var active = !!(a && a.data && a.data.active !== false);
-        var pr = await sb.from('admin_permissions').select('section,allowed').eq('user_id', uid);
-        if (active && !pr.error) {
-          MY_SECTIONS = (pr.data || [])
-            .filter(function (x) { return x.allowed !== false; })
-            .map(function (x) { return String(x.section); });
-        }
-      }
-    } catch (e) { MY_SECTIONS = []; }
-    SECTIONS_LOADED = true;
-  }
-
-  function sectionAllowed(name) {
-    if (IS_MAIN === true) return true;
-    var sec = VIEW_SECTION[name];
-    if (!sec) return true;                 // زي «كلمة السر»: شاشة الحساب نفسه
-    if (!SECTIONS_LOADED) return false;    // لسه بنقرا: مابنفتحش شاشة قبل ما نعرف
-    return (MY_SECTIONS || []).indexOf(sec) !== -1;
-  }
-
-  // الشاشات اللي مش من أقسامه بتختفي من الشريط نفسه، والمجموعة اللي كلها
-  // مخفية بتختفي معاها.
-  function applySectionGate() {
-    try {
-      var navs = document.querySelectorAll('.nav[data-view]');
-      Array.prototype.forEach.call(navs, function (b) {
-        b.style.display = sectionAllowed(b.dataset.view) ? '' : 'none';
-      });
-      // الشاشة اللي فتحت مش من أقسامه؟ بنوديه على أول شاشة مسموحة بدل ما
-      // يقف على «مش من صلاحياتك» وهو لسه داخل.
-      try {
-        var active = document.querySelector('.nav[data-view].on, .nav[data-view].active, .nav[data-view][aria-current="page"]');
-        if (active && active.style.display === 'none') {
-          var first = Array.prototype.find.call(document.querySelectorAll('.nav[data-view]'), function (b) { return b.style.display !== 'none'; });
-          if (first) first.click();
-        }
-      } catch (e) {}
-      var groups = document.querySelectorAll('.navgroup');
-      Array.prototype.forEach.call(groups, function (g) {
-        var any = Array.prototype.some.call(g.querySelectorAll('.nav[data-view]'), function (b) {
-          return b.style.display !== 'none';
-        });
-        g.style.display = any ? '' : 'none';
-      });
-    } catch (e) {}
-  }
-
   async function resolveRole() {
     try {
       var s = await sb.auth.getSession();
@@ -2292,10 +1782,7 @@
       if (!uid) { RESOLVED_UID = null; IS_MAIN = null; WHO_NAME = null; WHO_ROLE = null; paintWho(); return; }
       if (uid === RESOLVED_UID) { paintWho(); return; }
       var r = await sb.from('profiles').select('main_admin, role, full_name').eq('id', uid).maybeSingle();
-      if (r && r.error) {
-        r = await sb.from('profiles').select('main_admin, role, full_name').eq('id', uid).maybeSingle();
-      }
-      ROLE_READ_FAILED = !!(r && r.error);
+      RESOLVED_UID = uid;
       IS_MAIN = !!(r && r.data && r.data.main_admin);
       // الاسم من صف البروفايل، ولو فاضي من بيانات حساب الدخول نفسه (جوجل/إيميل).
       // الاتنين مقروءين من الجلسة — مفيش اسم مكتوب بالإيد هنا.
@@ -2303,9 +1790,6 @@
       WHO_NAME = (r && r.data && r.data.full_name) || meta.full_name || meta.name || null;
       WHO_ROLE = (r && r.data && r.data.role) || null;
       paintWho();
-      await loadMySections();
-      RESOLVED_UID = uid;
-      applySectionGate();
       enforce();
     } catch (e) {
       // لو القراءة فشلت، مفيش إخفاء — السيرفر لسه بيرفض الحفظ — والشيب بتفضل فاضية
@@ -2528,6 +2012,42 @@
       card.appendChild(row);
     });
 
+    // ضغطات الاتصال بالجيم: كل ضغطة على زرار «اتصال بالجيم» في التطبيق
+    // بتتسجل في gym_call_taps (مين، امتى، وأنهي حجز أو اشتراك). الإدارة
+    // بتشوفها هنا عشان تعرف لو جيم بيستقبل طلبات برّه التطبيق.
+    var tapsCard = el('div');
+    tapsCard.appendChild(el('h3', null, 'ضغطات الاتصال بالجيم'));
+    var tres = await sb.from('gym_call_taps')
+      .select('id,gym_id,booking_id,subscription_id,phone,created_at,trainee_id')
+      .order('created_at', { ascending: false }).limit(50);
+    if (tres.error) {
+      tapsCard.appendChild(el('p', 'err', 'قراءة ضغطات الاتصال فشلت: ' + (tres.error.message || '')));
+    } else {
+      var taps = tres.data || [];
+      if (!taps.length) {
+        tapsCard.appendChild(el('p', 'muted', 'مفيش ضغطة اتصال متسجلة لسه.'));
+      } else {
+        var tids = {};
+        taps.forEach(function (t) { if (t.trainee_id) tids[t.trainee_id] = 1; });
+        var tnames = {};
+        var tidList = Object.keys(tids);
+        if (tidList.length) {
+          var pres = await sb.from('profiles').select('id,full_name').in('id', tidList);
+          (pres.data || []).forEach(function (p) { tnames[p.id] = p.full_name; });
+        }
+        taps.forEach(function (t) {
+          var who = tnames[t.trainee_id] || '—';
+          var gname = (gyms[t.gym_id] && gyms[t.gym_id].name) || '—';
+          var what = t.booking_id ? 'حجز' : 'اشتراك';
+          var when = new Date(t.created_at);
+          tapsCard.appendChild(el('p', 'muted',
+            who + ' — ' + gname + ' — ' + what + ' — ' + (t.phone || '—') + ' — ' +
+            when.toLocaleString('ar-EG')));
+        });
+      }
+    }
+    card.appendChild(tapsCard);
+
     // حالة الجيمات: مين موقوف ومين مقفول، والفتح والتصفير للمدير العام بس
     var affected = Object.keys(gyms).map(function (k) { return gyms[k]; })
       .filter(function (g) { return g.bookings_blocked || g.closed_by_violations; });
@@ -2571,6 +2091,24 @@
     return card;
   };
 
+  /* ---------- الفترات: أسماء تقسيمات اليوم اللي بتظهر في التطبيق ----------
+     جدول period_labels بيتضاف على السيرفر. لحد ما يوصل:
+     - لو القراءة رجعت بخطأ، بنقولها صريحة: مش قادرين نقرا (ومش «مفيش فترات»)،
+       وبنفرّق بين «الجدول لسه مش موجود» وباقي الأخطاء، وبنعرض زرار محاولة تانية.
+     - لو الجدول موجود ورجع صفر صفوف، بنقول إنه موجود وفاضي.
+     كل كتابة بتتقري تاني من السيرفر قبل ما نقول إنها اتخفظت. */
+  function periodTableMissing(err) {
+    var txt = String((err && (err.message || err.details || err.hint)) || '') + ' ' +
+      String((err && err.code) || '');
+    return /does not exist|schema cache|relation|42P01|PGRST20|could not find the table/i.test(txt);
+  }
+
+  async function readPeriodRows() {
+    var r = await sb.from('period_labels').select('id,label,position,active').order('position');
+    if (r.error) return { rows: null, err: r.error, missing: periodTableMissing(r.error) };
+    return { rows: r.data || [], err: null, missing: false };
+  }
+
   /* ---------- الخدمات: الأدمن بيعملها، صاحب الجيم بيظبطها ----------
      كل خدمة نوعها واحد من اتنين: حجز أو اشتراك. ده أول سؤال، وكل نوع ليه
      فورم بتاعه. صاحب الجيم بيكمّل المواعيد والأسعار من التطبيق، والخدمة ما
@@ -2582,11 +2120,9 @@
 
     v.appendChild(el('h2', null, 'الخدمات'));
     v.appendChild(el('p', 'muted',
-      'مكان واحد للخدمات: تختار خدمة اشتراك أو خدمة زيارة، وتكتب اسم الخدمة بس. ' +
-      'الخدمة بتتاح لكل الجيمات مرة واحدة، وكل جيم بيجيله فتراته: الاشتراك ٤ فترات ' +
-      '(نشاط، مزاج، حماس، أي وقت) والزيارة ٣ فترات (نشاط، مزاج، حماس). ' +
-      'الخدمة بتفضل مخفية عند كل جيم لحد ما صاحبها يحط مواعيده وأسعاره — فالجيم اللي مش بيقدمها ' +
-      'مش هتظهر للمتدربين عنده. وأي جيم جديد يتوافق عليه بعد كده الخدمات دي بتتاح له في «خدماتي» يختار منها اللي بيقدمه.'));
+      'من هنا بتضيف الخدمة اللي بتظهر لصاحب الجيم: اسمها ونوعها. ' +
+      'صاحب الجيم بيظبط بعدها المواعيد والأسعار والأيام، ' +
+      'والخدمة ما بتظهرش للمتدرب قبل ما يظبطها.'));
 
     var gymRows = null;
     try {
@@ -2609,10 +2145,20 @@
     function formCard(mode) {
       var isSub = mode === 'subscription';
       var card = el('div', 'card');
-      card.appendChild(el('h2', null, isSub ? 'خدمة اشتراك' : 'خدمة زيارة'));
+      card.appendChild(el('h2', null, isSub ? 'أضف خدمة اشتراك' : 'أضف خدمة حجز'));
       card.appendChild(el('p', 'muted', isSub
-        ? 'بتتاح ومعاها ٤ فترات جاهزة: نشاط، مزاج، حماس، أي وقت. صاحب الجيم بيحط سعرها وأيامها ومواعيد الفترات.'
-        : 'بتتاح ومعاها ٣ فترات جاهزة: نشاط، مزاج، حماس. صاحب الجيم بيحط مواعيد الفترات وأسعارها والأيام.'));
+        ? 'خدمة بتتباع مدة: صاحب الجيم بيحدد سعرها، والمتدرب بيستلم كود اشتراك. مالهاش مواعيد تتحدد للحجز.'
+        : 'خدمة بتتحجز ميعاد: صاحب الجيم بيحدد الفترات والمواعيد والأسعار والأيام.'));
+
+      card.appendChild(el('label', null, 'الجيم'));
+      var gymSel = document.createElement('select');
+      (gymRows || []).forEach(function (g) {
+        var o = document.createElement('option');
+        o.value = g.id;
+        o.textContent = g.name || '(بدون اسم)';
+        gymSel.appendChild(o);
+      });
+      card.appendChild(gymSel);
 
       card.appendChild(el('label', null, 'اسم الخدمة'));
       var nameIn = document.createElement('input');
@@ -2642,10 +2188,10 @@
         return card;
       }
 
-      card.appendChild(btn(isSub ? 'أنشئ خدمة الاشتراك' : 'أنشئ خدمة الزيارة', 'primary', async function () {
+      card.appendChild(btn(isSub ? 'أنشئ خدمة الاشتراك' : 'أنشئ خدمة الحجز', 'primary', async function () {
         var name = String(nameIn.value || '').trim();
         if (!name) { toast('اكتب اسم الخدمة.', true); return; }
-        var args = { p_name: name, p_mode: mode };
+        var args = { p_gym: gymSel.value, p_name: name, p_mode: mode };
         if (isSub) {
           var d = parseInt(String(daysIn.value || ''), 10);
           if (!(d > 0)) { toast('حدد مدة الاشتراك بالأيام.', true); return; }
@@ -2654,29 +2200,27 @@
         var res = await sb.rpc('admin_create_service', args);
         if (res.error) { toast('السيرفر رفض الإنشاء: ' + res.error.message, true); return; }
         var row = res.data || {};
-        if (!row.ok) {
-          toast('السيرفر ما رجّعش تأكيد الإنشاء — راجع القايمة تحت قبل ما تعتمد.', true);
+        if (!row.service_id) {
+          toast('السيرفر ما رجّعش رقم الخدمة — الإنشاء مش مؤكد.', true);
           return;
         }
-        var nGyms = parseInt(String(row.gyms_created), 10) || 0;
-        var perGym = parseInt(String(row.periods_per_gym), 10) || 0;
-        var nSlots = parseInt(String(row.periods_created), 10) || 0;
-        var skipped = parseInt(String(row.gyms_skipped), 10) || 0;
-        var txt = 'اتعملت: ' + name + ' — ' + (mode === 'subscription' ? 'اشتراك' : 'زيارة') +
-          ' • اتاحت لـ ' + nGyms + ' جيم' +
-          (perGym ? ' • ' + perGym + ' فترات لكل جيم (' + nSlots + ' فترة)' : '');
-        if (skipped) txt += ' • ' + skipped + ' جيم كان عندهم الخدمة أصلًا';
-        txt += ' • مستنية كل صاحب جيم يظبط المواعيد والأسعار';
-        out.textContent = txt;
-        toast('اتعملت الخدمة: ' + name);
+        var back = await sb.from('services').select('id,name,mode,kind,published,periods_configured').eq('id', row.service_id);
+        if (back.error || !back.data || !back.data.length) {
+          toast('الخدمة اتعملت بس مش ظاهرة في القراءة التانية — راجعها قبل ما تعتمد.', true);
+          return;
+        }
+        var srow = back.data[0];
+        out.textContent = 'اتعملت: ' + srow.name + ' — ' + (srow.mode === 'subscription' ? 'اشتراك' : 'حجز') +
+          ' • ' + (srow.published ? 'ظاهرة' : 'مستنية صاحب الجيم يظبطها') + ' • ' + srow.id;
+        toast('اتعملت الخدمة: ' + srow.name);
         nameIn.value = '';
       }));
       card.appendChild(out);
       return card;
     }
 
-    v.appendChild(formCard('subscription'));
     v.appendChild(formCard('booking'));
+    v.appendChild(formCard('subscription'));
 
     /* الخدمات اللي اتعملت: حالتها، وهل وصلت للمتدرب */
     var listCard = el('div', 'card');
@@ -2684,7 +2228,7 @@
     try {
       services = await q('services', function (r) {
         return r.select('id,gym_id,name,mode,kind,published,periods_configured,active')
-          .order('name').limit(500);
+          .order('name').limit(60);
       });
     } catch (e) {
       services = null;
@@ -2695,40 +2239,212 @@
       v.appendChild(listCard);
       return;
     }
-    // الخدمة واحدة على كل الجيمات، فبنعرضها مرة واحدة: عند كام جيم، وكام جيم ظبطها.
-    var byKind = {};
-    services.forEach(function (s) {
-      var k = s.kind || s.id;
-      if (!byKind[k]) byKind[k] = { name: s.name, mode: s.mode, gyms: {}, published: {}, ready: {} };
-      // الجيم بيتحسب مرة واحدة حتى لو عنده أكتر من صف بنفس النوع
-      byKind[k].gyms[s.gym_id] = 1;
-      if (s.published) byKind[k].published[s.gym_id] = 1;
-      else if (s.periods_configured) byKind[k].ready[s.gym_id] = 1;
-    });
-    var kinds = Object.keys(byKind);
-    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + kinds.length));
-    if (!kinds.length) {
+    var gymName = {};
+    (gymRows || []).forEach(function (g) { gymName[g.id] = g.name || '(بدون اسم)'; });
+    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + services.length));
+    if (!services.length) {
       listCard.appendChild(el('p', 'muted', 'مفيش خدمات لسه.'));
     }
     var list = el('div', 'list');
-    kinds.forEach(function (k) {
-      var g = byKind[k];
-      var nG = Object.keys(g.gyms).length;
-      var nP = Object.keys(g.published).length;
-      var nR = Object.keys(g.ready).length;
-      var state = 'عند ' + nG + ' جيم • ظاهرة عند ' + nP +
-        ' • مظبوطة ومستنية النشر عند ' + nR +
-        ' • مستنية صاحب الجيم عند ' + Math.max(0, nG - nP - nR);
+    services.forEach(function (s) {
+      var state = s.published ? 'ظاهرة للمتدربين' : (s.periods_configured ? 'مظبوطة ومستنية النشر' : 'مستنية صاحب الجيم يظبطها');
       list.appendChild(item(
-        (g.name || '(بدون اسم)'),
-        (g.mode === 'subscription' ? 'اشتراك' : 'زيارة') + ' • ' + state,
-        { text: nP ? 'ظاهرة' : 'مخفية', cls: nP ? 'ok' : 'wait' },
+        (s.name || '(بدون اسم)') + ' — ' + (gymName[s.gym_id] || ''),
+        (s.mode === 'subscription' ? 'اشتراك' : 'حجز') + ' • ' + state,
+        { text: s.published ? 'ظاهرة' : 'مخفية', cls: s.published ? 'ok' : 'wait' },
         []));
     });
     listCard.appendChild(list);
     listCard.appendChild(el('p', 'muted',
-      'الخدمة بتتاح ومعاها فتراتها بالأسماء، وصاحب الجيم بيحط المواعيد والأسعار والأيام بس. ' +
-      'الخدمة ما بتظهرش للمتدرب غير لما يظبطها وينشرها.'));
+      'الخدمة ما بتظهرش للمتدرب غير لما صاحب الجيم يظبط فتراتها وأسعارها. ' +
+      'صاحب الجيم ما بيعملش خدمات بنفسه دلوقتي — لو عايز تفتحها له، ده مفتاح في السيرفر (owner_service_create) لسه مقفول.'));
+    v.appendChild(listCard);
+  }
+
+  async function periodsView() {
+    var v = document.getElementById('view');
+    var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
+    await resolveRole();
+
+    v.appendChild(el('h2', null, 'الفترات'));
+    v.appendChild(el('p', 'muted',
+      'الفترة هي تقسيم اليوم اللي صاحب الجيم بيحط عليه سعر ومواعيد: نشاط، مزاج، حماس، أي وقت. ' +
+      'الاسم اللي بيتضاف هنا بيظهر لصاحب الجيم كاسم فترة جوه الخدمة، مش كخدمة. ' +
+      'الخدمات نفسها بتتضاف من «الخدمات» في الشريط: اسم الخدمة ونوعها حجز ولا اشتراك.'));
+
+    var read = await readPeriodRows();
+
+    if (read.rows === null) {
+      var errCard = el('div', 'card');
+      errCard.appendChild(el('h2', null, 'مش قادرين نقرا الفترات'));
+      errCard.appendChild(el('p', 'muted', read.missing
+        ? 'مكان تخزين الفترات لسه مش موجود على السيرفر، فالقراءة رجعت بخطأ. ده مش إن مفيش فترات — ده إنه لسه بيتعمل. أول ما يوصل، القايمة هتظهر هنا.'
+        : 'السيرفر رفض القراءة: ' + String((read.err && read.err.message) || 'خطأ مش معروف') + '. القايمة مش معروضة، وده مش إن مفيش فترات.'));
+      errCard.appendChild(btn('حاول تاني', '', function () { go('periods'); }));
+      v.appendChild(errCard);
+      return;
+    }
+
+    var rows = read.rows.slice().sort(function (a, b) {
+      return (Number(a.position) || 0) - (Number(b.position) || 0);
+    });
+
+    /* ── إضافة فترة ── */
+    var addCard = el('div', 'card');
+    addCard.appendChild(el('h2', null, 'أضف فترة'));
+    addCard.appendChild(el('p', 'muted',
+      'اسم الفترة اللي بتضيفه هنا هو اللي هيظهر لصاحب الجيم كاسم تقسيمة جوه الخدمة، بيحط عليها سعر ومواعيد. ' +
+      'ده مش اسم خدمة — الخدمة بتتضاف من شاشة «الخدمات».'));
+    addCard.appendChild(el('label', null, 'اسم الفترة'));
+    var nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.placeholder = 'مثال: بادل';
+    addCard.appendChild(nameIn);
+    var addOut = el('p', 'muted', '');
+    addOut.style.margin = '8px 0 0';
+    if (IS_MAIN !== true) {
+      addCard.appendChild(el('p', 'muted', 'الإضافة والتعديل للأدمن العام بس.'));
+    } else {
+      addCard.appendChild(btn('أضف الفترة', 'primary', async function () {
+        var label = cleanLabel(nameIn.value);
+        if (!label) { toast('اكتب اسم الفترة الأول.', true); return; }
+        var dup = null;
+        rows.forEach(function (r) { if (cleanLabel(r.label) === label) dup = r; });
+        if (dup) { toast('فيه فترة بنفس الاسم بالفعل: ' + dup.label, true); return; }
+        var maxPos = 0;
+        rows.forEach(function (r) { maxPos = Math.max(maxPos, Number(r.position) || 0); });
+        var res = await sb.from('period_labels')
+          .insert({ label: label, position: maxPos + 1, active: true }).select();
+        if (res.error) { toast('السيرفر رفض الإضافة: ' + res.error.message, true); return; }
+        if (!res.data || !res.data.length) { toast('السيرفر ما رجّعش صف بعد الإضافة — الإضافة مش مؤكدة.', true); return; }
+        var rb = await sb.from('period_labels').select('id,label,position,active').eq('label', label);
+        if (rb.error || !rb.data || !rb.data.length) {
+          toast('الفترة مش ظاهرة في القراءة التانية — راجع القايمة قبل ما تعتمد.', true);
+          return;
+        }
+        toast('اتضافت الفترة: ' + label + ' — الترتيب ' + rb.data[0].position);
+        go('periods');
+      }));
+    }
+    addCard.appendChild(addOut);
+    v.appendChild(addCard);
+
+    /* ── القايمة ── */
+    var listCard = el('div', 'card');
+    listCard.appendChild(el('h2', null, 'الفترات — ' + rows.length));
+
+    if (!rows.length) {
+      listCard.appendChild(el('p', 'muted',
+        'الجدول موجود على السيرفر ورجع فاضي — يعني مفيش ولا فترة متسجلة دلوقتي (وده مش خطأ في القراءة). ' +
+        'أضف أول فترة من فوق.'));
+      v.appendChild(listCard);
+      return;
+    }
+
+    // ترتيب جديد: بنرقّم من 1 بالترتيب الظاهر، وبنسجل اللي رقمه اتغير بس
+    async function applyOrder(ordered) {
+      var changed = [];
+      ordered.forEach(function (r, i) {
+        if (Number(r.position) !== i + 1) changed.push({ id: r.id, want: i + 1, label: r.label });
+      });
+      if (!changed.length) return { ok: true, n: 0 };
+      for (var i = 0; i < changed.length; i++) {
+        var up = await sb.from('period_labels')
+          .update({ position: changed[i].want }).eq('id', changed[i].id).select();
+        if (up.error) return { ok: false, err: up.error.message };
+        if (!up.data || !up.data.length) {
+          return { ok: false, err: 'السيرفر ما حفظش ترتيب «' + changed[i].label + '»' };
+        }
+        if (Number(up.data[0].position) !== changed[i].want) {
+          return { ok: false, err: 'السيرفر حفظ رقم ترتيب مختلف لـ «' + changed[i].label + '»' };
+        }
+      }
+      var check = await readPeriodRows();
+      if (check.rows === null) return { ok: false, err: 'القراءة بعد الحفظ فشلت' };
+      var got = check.rows.slice().sort(function (a, b) {
+        return (Number(a.position) || 0) - (Number(b.position) || 0);
+      }).map(function (r) { return String(r.label); }).join('|');
+      var want = ordered.map(function (r) { return String(r.label); }).join('|');
+      if (got !== want) return { ok: false, err: 'الترتيب اللي رجع من السيرفر مش زي اللي طلبناه' };
+      return { ok: true, n: changed.length };
+    }
+
+    var list = el('div', 'list');
+    rows.forEach(function (r, idx) {
+      var on = r.active !== false;
+      var acts = [];
+      if (IS_MAIN === true) {
+        var wrap = el('div', 'row');
+        wrap.style.gap = '6px';
+        var rin = document.createElement('input');
+        rin.type = 'text';
+        rin.value = r.label || '';
+        rin.style.width = '150px';
+        wrap.appendChild(rin);
+        wrap.appendChild(btn('حفظ الاسم', '', async function () {
+          var label = cleanLabel(rin.value);
+          if (!label) { toast('الاسم ما ينفعش يبقى فاضي.', true); return; }
+          if (label === r.label) { toast('الاسم زي ما هو.'); return; }
+          var dup = null;
+          rows.forEach(function (x) { if (x.id !== r.id && cleanLabel(x.label) === label) dup = x; });
+          if (dup) { toast('فيه فترة تانية بنفس الاسم: ' + dup.label, true); return; }
+          var up = await sb.from('period_labels').update({ label: label }).eq('id', r.id).select();
+          if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
+          if (!up.data || !up.data.length) { toast('السيرفر ما حفظش الاسم.', true); return; }
+          if (String(up.data[0].label) !== label) { toast('السيرفر حفظ اسماً مختلفاً: ' + up.data[0].label, true); return; }
+          toast('الاسم بقى: ' + label);
+          go('periods');
+        }));
+        acts.push(wrap);
+
+        acts.push(btn(on ? 'إخفاء' : 'إظهار', on ? 'no' : 'ok', async function () {
+          var up = await sb.from('period_labels').update({ active: !on }).eq('id', r.id).select();
+          if (up.error) { toast('السيرفر رفض: ' + up.error.message, true); return; }
+          if (!up.data || !up.data.length) { toast('السيرفر ما حفظش التغيير.', true); return; }
+          toast((up.data[0].active ? 'بقت ظاهرة: ' : 'اتخفت: ') + r.label);
+          go('periods');
+        }));
+
+        if (idx > 0) {
+          var upBtn = btn('▲', 'arrow', async function () {
+            var ordered = rows.slice();
+            var tmp = ordered[idx - 1];
+            ordered[idx - 1] = ordered[idx];
+            ordered[idx] = tmp;
+            var res = await applyOrder(ordered);
+            if (!res.ok) { toast('الترتيب ما اتحفظش: ' + res.err, true); return; }
+            toast('اتغيّر الترتيب — ' + r.label + ' بقت رقم ' + idx);
+            go('periods');
+          });
+          upBtn.title = 'لفوق — ترتيب أقل';
+          upBtn.setAttribute('aria-label', 'لفوق — ترتيب أقل');
+          acts.push(upBtn);
+        }
+        if (idx < rows.length - 1) {
+          var downBtn = btn('▼', 'arrow', async function () {
+            var ordered = rows.slice();
+            var tmp = ordered[idx + 1];
+            ordered[idx + 1] = ordered[idx];
+            ordered[idx] = tmp;
+            var res = await applyOrder(ordered);
+            if (!res.ok) { toast('الترتيب ما اتحفظش: ' + res.err, true); return; }
+            toast('اتغيّر الترتيب — ' + r.label + ' بقت رقم ' + (idx + 2));
+            go('periods');
+          });
+          downBtn.title = 'لتحت — ترتيب أعلى';
+          downBtn.setAttribute('aria-label', 'لتحت — ترتيب أعلى');
+          acts.push(downBtn);
+        }
+      }
+      list.appendChild(item(r.label || '(بدون اسم)',
+        'الترتيب في التطبيق: ' + (idx + 1) + '\n' + (on ? 'ظاهرة في التطبيق' : 'مخفية — مش هتظهر لصاحب الجيم'),
+        { text: on ? 'ظاهرة' : 'مخفية', cls: on ? 'ok' : 'no' }, acts));
+    });
+    listCard.appendChild(list);
+    listCard.appendChild(el('p', 'muted', 'الأسهم ▲ ▼ بتغيّر ترتيب الفترة في التطبيق. الترتيب اللي هنا هو اللي صاحب الجيم بيشوفه.'));
+    if (IS_MAIN !== true) listCard.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس — القايمة فوق للعرض.'));
+    listCard.appendChild(el('p', 'muted',
+      'الإخفاء بيشيل الاسم من الاختيار الجديد. الخدمات اللي اتسجلت قبل كده باسم الفترة بتفضل زي ما هي.'));
     v.appendChild(listCard);
   }
 
