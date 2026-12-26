@@ -123,6 +123,27 @@
     return v.toLocaleString('ar-EG') + ' ج.م';
   }
 
+  // الوقت على الشاشة ١٢ ساعة (قانون أمير، ٢٦ ديسمبر ٢٠٢٦)، واليوم كله «طول اليوم».
+  function fmtTime(hhmm) {
+    var raw = String(hhmm == null ? '' : hhmm).trim();
+    var m = /^(\d{1,2}):(\d{2})/.exec(raw);
+    if (!m) return raw;
+    var h = Number(m[1]);
+    var mm = Number(m[2]);
+    if (isNaN(h) || isNaN(mm)) return raw;
+    var h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    var suffix = h === 12 ? 'ظ' : (h > 12 ? 'م' : 'ص');
+    return mm === 0 ? h12 + ' ' + suffix : h12 + ':' + String(mm).padStart(2, '0') + ' ' + suffix;
+  }
+  function fmtTimeRange(from, to) {
+    var f = String(from == null ? '' : from).trim();
+    var t = String(to == null ? '' : to).trim();
+    if (!f && !t) return '';
+    if (/^0?0:00(:00)?$/.test(f) && /^(23:59|24:00)(:00)?$/.test(t)) return 'طول اليوم';
+    if (f && t) return 'من ' + fmtTime(f) + ' لـ ' + fmtTime(t);
+    return f ? 'من ' + fmtTime(f) : 'لحد ' + fmtTime(t);
+  }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -268,7 +289,7 @@
         html += '<div class="card">';
         html += '<div class="row"><div class="t">' + esc(s.name) + '</div><div class="p">' + money(s.price) + '</div></div>';
         var bits = [];
-        if (s.from_time && s.to_time) bits.push('من ' + esc(s.from_time) + ' لـ ' + esc(s.to_time));
+        if (s.from_time && s.to_time) bits.push(fmtTimeRange(s.from_time, s.to_time));
         if (s.capacity) bits.push('العدد ' + esc(s.capacity));
         if (bits.length) html += '<div class="s">' + bits.join(' • ') + '</div>';
         var d = daysBySvc[s.id];
