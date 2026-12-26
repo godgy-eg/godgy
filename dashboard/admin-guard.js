@@ -1104,6 +1104,22 @@
     return card;
   }
 
+  // نداء دالة email-switch على السيرفر. بترجع {error} أو رد الدالة زي ما هو.
+  async function emCall(body) {
+    var res = await sb.functions.invoke('email-switch', { body: body });
+    if (res.error) {
+      var msg = res.error.message || 'فشل النداء';
+      try {
+        if (res.error.context && res.error.context.json) {
+          var j = await res.error.context.json();
+          if (j && j.error) msg = j.error;
+        }
+      } catch (_e) {}
+      return { error: msg };
+    }
+    return res.data || {};
+  }
+
   async function switchesView() {
     var v = document.getElementById('view');
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
@@ -1253,6 +1269,8 @@
     /* ── مفاتيح التطبيق: app_switches → godgy_app_switch ── */
     var appSw = await sb.from('app_switches').select('*').maybeSingle();
     if (appSw.error) throw appSw.error;
+
+
     var appCard = el('div', 'card');
     appCard.appendChild(el('h2', null, 'مفاتيح التطبيق'));
     appCard.appendChild(el('p', 'muted',
@@ -1312,6 +1330,64 @@
           : 'مفتاح الدعم: ' + k + ' — ده اللي تقوله للدعم لو احتاج يشوف المفتاح.';
         appList.appendChild(item(APP_AR[k], sub, pill, acts));
       });
+      // ── العنصر الرابع: تأكيد الإيميل عند التسجيل ──
+      // ده مش إعداد في القاعدة عندنا: هو إعداد على GoTrue نفسه
+      // (mailer_autoconfirm)، فبينادي دالة email-switch على السيرفر، والحالة
+      // اللي بتتعرض هي اللي سوبابيز قبلته فعلًا. مكانه جوه البطاقة دي عشان
+      // أي مزامنة للداش بورد ما تضيّعوش (قرار أمير، ٢٦ ديسمبر ٢٠٢٦).
+      var emItem;
+      if (typeof appRow.email_confirm_signup === 'undefined') {
+        emItem = item('تأكيد الإيميل عند التسجيل',
+          'المفتاح لسه مش على السيرفر (عمود email_confirm_signup مش موجود) — نفّذ تحديث قاعدة البيانات 177 الأول.',
+          { text: 'مش متاح', cls: 'no' }, []);
+      } else {
+        var emOn = appRow.email_confirm_signup !== false;
+        var emActs = [];
+        if (IS_MAIN === true) {
+          emActs.push(btn(emOn ? 'اقفله — التسجيل يدخل على طول' : 'شغّله — لازم يأكد إيميله',
+            emOn ? 'no' : 'primary', async function () {
+              var want = !emOn;
+              if (!want && !confirm('متأكد؟ وانت مقفول، أي حد بيكتب أي إيميل بيدخل على طول — حتى لو الإيميل مش بتاعه.')) return;
+              toast('بنكلّم سوبابيز…');
+              var d = await emCall({ action: 'set', require: want });
+              if (d.error) { toast('السيرفر رفض: ' + d.error, true); return; }
+              toast(want
+                ? 'السيرفر قبل: تأكيد الإيميل شغّال — الحساب الجديد لازم يأكد قبل الدخول (بيشتغل خلال ثواني)'
+                : 'السيرفر قبل: التسجيل بيدخل على طول من غير تأكيد (بيشتغل خلال ثواني)');
+              go('switches');
+            }));
+          emActs.push(btn('تحقق من السيرفر', '', async function () {
+            toast('بنسأل سوبابيز…');
+            var d = await emCall({ action: 'read' });
+            if (d.error) { toast('السيرفر رفض: ' + d.error, true); return; }
+            toast(d.in_sync
+              ? 'متطابق: اللي على سوبابيز زي اللي عندنا'
+              : 'مش متطابق — اللي على سوبابيز: ' + (d.server_autoconfirm ? 'مقفول (دخول فوري)' : 'مطلوب تأكيد'),
+              !d.in_sync);
+          }));
+        }
+        var emSub = emOn
+          ? 'شغّال: المتدرب بيعمل حساب، الخادم بيبعتله رسالة تأكيد، وما بيدخلش قبل ما يفتحها. ده الصح قبل الإطلاق الحقيقي.'
+          : 'مقفول: أي حد بيكتب أي إيميل بيدخل على طول — حتى لو الإيميل مش بتاعه. مناسب للتجربة وأول الإطلاق، ومش أمان تسيبه مقفول على المدى الطويل.';
+        if (appRow.email_confirm_synced_at) {
+          var emWhen = appRow.email_confirm_synced_at;
+          try {
+            emWhen = new Date(emWhen).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short', hour12: true });
+          } catch (_e) {}
+          emSub += '\nآخر مرة السيرفر أكّد الإعداد: ' + emWhen;
+        }
+        emItem = item('تأكيد الإيميل عند التسجيل', emSub,
+          emOn ? { text: 'مطلوب', cls: 'ok' } : { text: 'مقفول — دخول فوري', cls: 'no' }, emActs);
+      }
+      // ترتيبه الرابع في القايمة زي ما أمير طلب.
+      if (appList.children.length >= 3) {
+        appList.insertBefore(emItem, appList.children[3]);
+      } else {
+        appList.appendChild(emItem);
+      }
+      appCard.appendChild(el('p', 'muted',
+        'وانت مقفول، رسالة التأكيد مش بتتبعت أصلًا. ولما ترجّعه شغّال، الحسابات اللي اتعملت وانت مقفول بتفضل زي ما هي — مش بتتأثر.'));
+
       appCard.appendChild(appList);
       if (IS_MAIN !== true) appCard.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس — القايمة فوق للعرض.'));
     }
