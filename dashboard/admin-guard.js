@@ -1385,10 +1385,10 @@
       } else {
         appList.appendChild(emItem);
       }
-      appCard.appendChild(el('p', 'muted',
-        'وانت مقفول، رسالة التأكيد مش بتتبعت أصلًا. ولما ترجّعه شغّال، الحسابات اللي اتعملت وانت مقفول بتفضل زي ما هي — مش بتتأثر.'));
 
       appCard.appendChild(appList);
+      appCard.appendChild(el('p', 'muted',
+        'وانت مقفول، رسالة التأكيد مش بتتبعت أصلًا. ولما ترجّعه شغّال، الحسابات اللي اتعملت وانت مقفول بتفضل زي ما هي — مش بتتأثر.'));
       if (IS_MAIN !== true) appCard.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس — القايمة فوق للعرض.'));
     }
     v.appendChild(appCard);
