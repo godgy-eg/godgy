@@ -331,6 +331,32 @@ const stamp = (v) =>
 const dayOnly = (v) => (v ? new Date(v).toLocaleDateString('ar-EG') : '—');
 
 
+/* ---------- الوقت على الشاشة ١٢ ساعة ----------
+   قانون أمير (٢٦ ديسمبر ٢٠٢٦): كل وقت بيتعرض في اللوحة ١٢ ساعة بالعربي
+   («٢:٠٠ م» / «١٠:٠٠ ص»)، واليوم كله بيتقال «طول اليوم» مش 00:00–23:59.
+   أي وقت جاي من السيرفر لازم يعدي من هنا. */
+function fmtTime(hhmm) {
+  const raw = String(hhmm == null ? '' : hhmm).trim();
+  const m = /^(\d{1,2}):(\d{2})/.exec(raw);
+  if (!m) return raw;
+  const h = Number(m[1]);
+  const mm = Number(m[2]);
+  if (Number.isNaN(h) || Number.isNaN(mm)) return raw;
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  const suffix = h === 12 ? 'ظ' : (h > 12 ? 'م' : 'ص');
+  return mm === 0 ? h12 + ' ' + suffix : h12 + ':' + String(mm).padStart(2, '0') + ' ' + suffix;
+}
+function fmtTimeRange(from, to) {
+  const f = String(from == null ? '' : from).trim();
+  const t = String(to == null ? '' : to).trim();
+  if (!f && !t) return '';
+  const wholeDay = /^0?0:00(:00)?$/.test(f) && /^(23:59|24:00)(:00)?$/.test(t);
+  if (wholeDay) return 'طول اليوم';
+  if (f && t) return 'من ' + fmtTime(f) + ' لـ ' + fmtTime(t);
+  return f ? 'من ' + fmtTime(f) : 'لحد ' + fmtTime(t);
+}
+
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -1492,8 +1518,8 @@ async function presenceAlertsView() {
         line.appendChild(document.createTextNode(v));
         facts.appendChild(line);
       };
-      fact('المتدرب', (a.trainee_name || '—') + (a.trainee_phone ? ' • ' + a.trainee_phone : ''));
-      fact('كود الحجز', a.booking_code || '—');
+      // رقم المتدرب مابيتعرضش في أي قايمة (قانون أمير، ٢٦ ديسمبر ٢٠٢٦).
+      fact('المتدرب', a.trainee_name || '—');
       fact('يوم الزيارة', a.visit_date || '—');
       fact('الميعاد', (a.slot_from ? cairoTime(a.slot_from) : '—') + ' — ' + (a.slot_to ? cairoTime(a.slot_to) : '—'));
       fact('قراية الموقع', cairoTime(a.reading_at) + ' يوم ' + cairoDate(a.reading_at));
@@ -1932,15 +1958,42 @@ async function adsView() {
           go('ads');
         })
       );
-    } else if (a.status === 'published') {
+    } else if (a.status === 'approved' || a.status === 'published') {
+      // السيرفر بيحط 'approved' (مش 'published')، فزرار الإيقاف كان مايظهرش
+      // خالص. دلوقتي بيظهر على الحالتين، وبيوقف/يشغّل عن طريق دالة السيرفر
+      // اللي بتحسب ثواني الإيقاف (قرار أمير، ٢٦ ديسمبر ٢٠٢٦).
+      const paused = !!a.paused_at;
       acts.push(
-        btn('إيقاف الإعلان', 'no', async () => {
-          const { error } = await sb.from('ads').update({ status: 'rejected' }).eq('id', a.id);
-          if (error) throw error;
+        btn(paused ? 'تشغيل الإعلان' : 'إيقاف الإعلان', paused ? 'ok' : 'no', async () => {
+          adErr.innerHTML = '';
+          const res = await sb.rpc('admin_set_ad_paused', { p_ad_id: a.id, p_paused: !paused });
+          const msg = res && res.error
+            ? (res.error.message || String(res.error))
+            : ((res && res.data && res.data.ok === true)
+                ? ''
+                : ((res && res.data && (res.data.message || res.data.error)) || 'السيرفر رفض الإيقاف من غير رسالة'));
+          if (msg) { adErr.appendChild(el('p', 'err', 'السيرفر رفض: ' + msg)); return; }
+          toast(paused ? 'الإعلان رجع للعرض' : 'الإعلان اتوقف — مش بيظهر للمتدربين');
           go('ads');
         })
       );
     }
+    // حذف الإعلان: للإدارة، من أي حالة.
+    acts.push(
+      btn('حذف الإعلان', 'no', async () => {
+        adErr.innerHTML = '';
+        if (!(await uiConfirm('حذف الإعلان نهائي؟'))) return;
+        const res = await sb.rpc('admin_delete_ad', { p_ad_id: a.id });
+        const msg = res && res.error
+          ? (res.error.message || String(res.error))
+          : ((res && res.data && res.data.ok === true)
+              ? ''
+              : ((res && res.data && (res.data.message || res.data.error)) || 'السيرفر رفض الحذف من غير رسالة'));
+        if (msg) { adErr.appendChild(el('p', 'err', 'السيرفر رفض: ' + msg)); return; }
+        toast('الإعلان اتحذف');
+        go('ads');
+      })
+    );
     const adCard = item(
       a.title,
       `${a.is_owner ? 'صاحب جيم' : 'متدرب'} • ${money(a.price)} • ${a.days} يوم • ${a.phone || ''}` +
@@ -2443,7 +2496,7 @@ async function opsView() {
     ];
     bList.appendChild(
       item(
-        b.member_name || b.member_phone || 'متدرب',
+        b.member_name || 'متدرب',
         `${b.reason || ''}\n${stamp(b.created_at)}`,
         { text: b.active === false ? 'مفكوك' : 'محظور', cls: b.active === false ? 'ok' : 'no' },
         acts
@@ -2635,7 +2688,7 @@ function servicePeriodLines(periods) {
   return periods.map((p) => {
     const names = p.weekdays.map((d) => WEEKDAYS[Number(d.weekday)]).filter(Boolean);
     const daysText = names.length ? names.join('، ') : 'مفيش أيام محددة للفترة';
-    const timeText = p.from_time && p.to_time ? 'من ' + p.from_time + ' لحد ' + p.to_time : 'ميعاد مش مكتمل';
+    const timeText = p.from_time && p.to_time ? fmtTimeRange(p.from_time, p.to_time) : 'ميعاد مش مكتمل';
     const priceText = Number(p.price) > 0 ? money(p.price) : 'من غير سعر';
     return [(p.label || 'فترة'), daysText, timeText, priceText, p.active ? 'شغالة' : 'موقوفة'].join(' • ');
   });
@@ -2658,7 +2711,7 @@ async function walletsView(opts) {
   }
   const who = (id) => {
     const o = owners.find((x) => x.id === id);
-    return o ? o.full_name || o.email || o.phone || 'حساب بدون اسم' : String(id).slice(0, 8);
+    return o ? o.full_name || o.email || 'حساب بدون اسم' : String(id).slice(0, 8);
   };
   const walletFor = (ownerId) => wallets.find((w) => w.owner_id === ownerId) || null;
 
@@ -2836,9 +2889,9 @@ function subCard(s, gyms, freezes) {
   box.appendChild(row);
   const bits = [
     'الجيم: ' + (g.name || '—'),
-    'الموبايل: ' + (s.buyer_phone || '—'),
     'السعر: ' + money(s.price) + ' • ' + s.days + ' يوم',
-    'الكود: ' + (s.code || '—'),
+    // كود التفعيل مابيتعرضش في قايمة (قانون أمير، ٢٦ ديسمبر ٢٠٢٦):
+    // مكانه شيت التأكيد في التطبيق. البحث بالكود لسه شغال (lookupRow).
     'الحساب: ' + (s.trainee_id ? 'متدرب مسجل' : 'شراء كضيف (اسم وموبايل بس)'),
     'التأكيد: ' + (s.confirmed_at ? 'اتأكد ' + stamp(s.confirmed_at) : 'لسه ما اتأكدش'),
   ];
@@ -3056,10 +3109,11 @@ async function bookingsView(opts) {
   } catch (e) {
     users = [];
   }
+  // الاسم بس: رقم المتدرب مابيتعرضش في صف حجز ولا كارت (قانون أمير).
   const who = (id) => {
     const u = users.find((x) => x.id === id);
-    if (!u) return { name: 'مش مسجل', phone: '—' };
-    return { name: u.full_name || u.email || 'حساب بدون اسم', phone: u.phone || '—' };
+    if (!u) return { name: 'مش مسجل' };
+    return { name: u.full_name || u.email || 'حساب بدون اسم' };
   };
   const svcName = (id) => (services.find((s) => s.id === id) || {}).name || 'خدمة';
   const gymName = (id) => (gyms.find((g) => g.id === id) || {}).name || '—';
@@ -3130,16 +3184,13 @@ async function bookingsView(opts) {
     // حجز المكتب (source = 'desk') مالوش حساب متدرب: بنعرض الاسم والتليفون
     // اللي صاحب الجيم كتبهم، ومبنقعش على اسم حساب المتدرب لو مش موجود.
     const isDesk = b.source === 'desk';
-    const p = isDesk ? { name: '', phone: '' } : who(b.trainee_id);
+    const p = isDesk ? { name: '' } : who(b.trainee_id);
     const buyerName = (b.buyer_name || '').trim() || (isDesk ? 'زائر من المكتب' : p.name);
-    const buyerPhone = (b.buyer_phone || '').trim() || p.phone;
     const g = groupOf(b.status);
     const bits = [
       'الجيم: ' + gymName(b.gym_id),
       'الخدمة: ' + svcName(b.service_id),
       (isDesk ? 'حجز من المكتب: ' : 'المتدرب: ') + buyerName,
-      'الموبايل: ' + buyerPhone,
-      'الكود: ' + (b.code || '—'),
       'المبلغ: ' + money(b.amount),
       'الحجز: ' + stamp(b.booked_at),
     ];
@@ -3191,7 +3242,7 @@ async function queuesView() {
   const who = (id) => {
     const u = users.find((x) => x.id === id);
     if (!u) return String(id || '').slice(0, 8) || 'حساب مش معروف';
-    return u.full_name || u.email || u.phone || String(id).slice(0, 8);
+    return u.full_name || u.email || String(id).slice(0, 8);
   };
   const ST_AR = {
     pending: 'مستني',
@@ -3568,7 +3619,7 @@ async function gymView(opts) {
   } catch (e) {
     owners = [];
   }
-  const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
+  const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || String(o.id).slice(0, 8)]);
 
   const govs = await govEnabledMap();
   const vis = await gymVisibility(gym);
@@ -3804,7 +3855,7 @@ async function gymView(opts) {
   branches.forEach((b) => {
     const box = item(
       b.name || 'فرع',
-      (b.address || '—') + ' • ' + (b.phone || 'بدون تليفون') + (b.open_time && b.close_time ? '\nالمواعيد: من ' + String(b.open_time).slice(0, 5) + ' إلى ' + String(b.close_time).slice(0, 5) : (b.hours ? '\nالمواعيد: ' + b.hours : '')),
+      (b.address || '—') + ' • ' + (b.phone || 'بدون تليفون') + (b.open_time && b.close_time ? '\nالمواعيد: ' + fmtTimeRange(b.open_time, b.close_time) : (b.hours ? '\nالمواعيد: ' + b.hours : '')),
       null,
       [
         btn('حذف', 'no', async () => {
@@ -3975,7 +4026,7 @@ async function gymsView(opts) {
   const ownerName = (id) => {
     const o = owners.find((x) => x.id === id);
     if (!o) return 'مش مسجل';
-    return o.full_name || o.email || o.phone || 'حساب بدون اسم';
+    return o.full_name || o.email || 'حساب بدون اسم';
   };
   const onlyOwner = opts && opts.owner;
   // الطلبات المستنية موافقة بتظهر في طابور الموافقة فوق بس، مش في القايمة كمان
@@ -4148,7 +4199,7 @@ async function gymsView(opts) {
   }
 
   if (window.__newGym) {
-    const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || o.phone || String(o.id).slice(0, 8)]);
+    const ownerOpts = owners.map((o) => [o.id, o.full_name || o.email || String(o.id).slice(0, 8)]);
     const gName = field('اسم الجيم', '');
     const gArea = field('المنطقة', '');
     const gAddr = field('العنوان', '');

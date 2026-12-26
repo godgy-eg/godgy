@@ -405,7 +405,8 @@
             : { text: 'مستني', cls: 'wait' };
           list.appendChild(
             item(
-              'كود ' + (r.code || '—') + ' — ' + egp(num(r.sale_price)),
+              // الكود مابيتعرضش في قايمة (قانون أمير، ٢٦ ديسمبر ٢٠٢٦).
+              egp(num(r.sale_price)),
               'إجمالي المشتري: ' + egp(num(r.buyer_total)) +
                 '\nنصيب البائع: ' + egp(num(r.seller_net)) +
                 '\nعمولة التطبيق: ' + egp(num(r.commission_total)) +
