@@ -245,6 +245,31 @@ function demoClient() {
       signOut: async () => ({}),
       signInWithPassword: async () => ({ error: null }),
       signUp: async () => ({ data: { session: null } }),
+      // المعاينة: عامل تحقق وهمي عشان شاشة «تأمين الحساب» تبان زي الحقيقة.
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({
+          data: { currentLevel: 'aal1', nextLevel: 'aal1' },
+          error: null,
+        }),
+        listFactors: async () => ({ data: { totp: [] }, error: null }),
+        enroll: async () => ({
+          data: {
+            id: 'demo-factor',
+            totp: {
+              qr_code:
+                'data:image/svg+xml;utf8,' +
+                encodeURIComponent(
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#fff"/><rect x="20" y="20" width="60" height="60" fill="#111"/><rect x="120" y="20" width="60" height="60" fill="#111"/><rect x="20" y="120" width="60" height="60" fill="#111"/><rect x="100" y="100" width="20" height="20" fill="#111"/><rect x="140" y="140" width="30" height="30" fill="#111"/></svg>'
+                ),
+              secret: 'DEMO-SECRET-NOT-REAL',
+            },
+          },
+          error: null,
+        }),
+        challenge: async () => ({ data: { id: 'demo-challenge' }, error: null }),
+        verify: async () => ({ data: { access_token: 'demo' }, error: null }),
+        unenroll: async () => ({ error: null }),
+      },
     },
     from: wrap,
     rpc: (fn, args) => {
@@ -905,6 +930,13 @@ $('#signin').onclick = async () => {
   try {
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (!error) {
+      // تحقق بخطوتين (تعديل ١٦): لو الحساب عنده عامل مسجل، الجلسة بتكون
+      // aal1 ولسه محتاجة الكود. لو مفيش عامل، nextLevel مش aal2 — والدخول
+      // بيكمل بالباسورد على طول، ومفيش أي قفل لحساب مش مسجل.
+      if (await needsSecondStep()) {
+        showSecondStep();
+        return;
+      }
       await boot();
       return;
     }
@@ -930,6 +962,67 @@ $('#signin').onclick = async () => {
       'عملنا حساب جديد وبعتنا رسالة تأكيد على ' + email + ' — افتحها واضغط التأكيد، وبعدين اضغط دخول تاني. بص في السبام كمان.';
   } catch (e) {
     $('#loginErr').textContent = 'مش قادرين نوصل للسيرفر — جرب تاني.';
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ---------- تحقق بخطوتين (تعديل ١٦) ----------
+   القاعدة: الحساب اللي مالوش عامل مسجل مايتطلبش منه أي حاجة زيادة.
+   بنسأل Supabase عن مستوى التأمين: لو الجلسة aal1 واللي بعدها aal2 يبقى
+   فيه عامل مسجل ومحتاج الكود. أي فشل في السؤال = الدخول يكمل عادي
+   (مابنقفلش حد بسبب خطأ شبكة). */
+async function needsSecondStep() {
+  try {
+    if (!sb.auth.mfa || !sb.auth.mfa.getAuthenticatorAssuranceLevel) return false;
+    const { data, error } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !data) return false;
+    return data.currentLevel !== 'aal2' && data.nextLevel === 'aal2';
+  } catch (e) {
+    return false;
+  }
+}
+
+function showSecondStep() {
+  const step = $('#mfaStep');
+  if (step) step.classList.remove('hidden');
+  const code = $('#mfaCode');
+  if (code) {
+    code.value = '';
+    code.focus();
+  }
+}
+
+$('#mfaGo').onclick = async () => {
+  const err = $('#mfaErr');
+  err.textContent = '';
+  const code = ($('#mfaCode').value || '').trim();
+  if (!/^[0-9]{6}$/.test(code)) {
+    err.textContent = 'الكود ٦ أرقام.';
+    return;
+  }
+  const btn = $('#mfaGo');
+  btn.disabled = true;
+  try {
+    const list = await sb.auth.mfa.listFactors();
+    const factors = (list.data && list.data.totp) || [];
+    const factor = factors.filter((f) => f.status === 'verified')[0] || factors[0];
+    if (!factor) {
+      err.textContent = 'مفيش عامل مسجل على الحساب — ادخل عادي.';
+      return;
+    }
+    const ch = await sb.auth.mfa.challenge({ factorId: factor.id });
+    if (ch.error) throw ch.error;
+    const v = await sb.auth.mfa.verify({
+      factorId: factor.id,
+      challengeId: ch.data.id,
+      code: code,
+    });
+    if (v.error) throw v.error;
+    $('#mfaStep').classList.add('hidden');
+    await boot();
+  } catch (e) {
+    err.textContent = 'الكود مش صح — جرّب الكود اللي ظاهر دلوقتي في التطبيق.';
   } finally {
     btn.disabled = false;
   }
@@ -988,6 +1081,7 @@ async function go(name, opts) {
       presence: presenceAlertsView,
       violations: violationsView,
       audit: auditView,
+      security: securityView,
     }[name];
     view.innerHTML = '';
     // الشاشة اللي بتبلع وقت طويل من غير ما ترد بتحبس كل الشريط: كل ضغطة بعدها
@@ -2564,6 +2658,119 @@ async function settingsView() {
     })
   );
   view.appendChild(card);
+}
+
+/* ---------- «تأمين الحساب»: تسجيل تطبيق مصادقة (تعديل ١٦) ----------
+   الـsecret مابيتكتبش في أي لوج ولا بيتبعت لأي مكان: بيتعرض مرة واحدة
+   على الشاشة (QR + نص) عشان المستخدم يضيفه في تطبيقه، وبعد كده السيرفر
+   مش بيرجّعه تاني. */
+async function securityView() {
+  view.appendChild(el('h2', null, 'تأمين الحساب'));
+  view.appendChild(
+    el('p', 'muted', 'تحقق بخطوتين لتطبيق المصادقة على حسابك في اللوحة. الحساب اللي مالوش عامل مسجل بيدخل بكلمة السر عادي — التسجيل اختياري ومش بيقفل حد.')
+  );
+
+  const card = el('div', 'card');
+  card.appendChild(el('h3', null, 'العوامل المسجلة'));
+  let factors = [];
+  try {
+    const r = await sb.auth.mfa.listFactors();
+    factors = ((r.data && r.data.totp) || []).slice();
+  } catch (e) {
+    card.appendChild(el('p', 'err', 'مقدرناش نقرا عوامل التحقق — جرّب تحديث الصفحة.'));
+  }
+  const verified = factors.filter((f) => f.status === 'verified');
+  if (!factors.length) {
+    card.appendChild(el('p', 'muted', 'مفيش تطبيق مصادقة مسجل على الحساب ده.'));
+  }
+  factors.forEach((f) => {
+    const row = el('div', 'item');
+    row.appendChild(el('strong', null, f.friendly_name || 'تطبيق مصادقة'));
+    row.appendChild(
+      el('span', 'muted', f.status === 'verified' ? 'مسجل وشغال' : 'لسه مش متأكد')
+    );
+    row.appendChild(
+      btn('إلغاء التسجيل', '', async () => {
+        if (!confirm('إلغاء التسجيل هيخلي الدخول بكلمة السر بس. متأكد؟')) return;
+        const { error } = await sb.auth.mfa.unenroll({ factorId: f.id });
+        if (error) throw error;
+        toast('اتلغى التسجيل.');
+        await go('security');
+      })
+    );
+    card.appendChild(row);
+  });
+  view.appendChild(card);
+
+  if (verified.length) return; // عامل شغال واحد كفاية
+
+  const add = el('div', 'card');
+  add.appendChild(el('h3', null, 'تسجيل تطبيق مصادقة جديد'));
+  add.appendChild(
+    btn('اعرض QR', 'primary', async () => {
+      const { data, error } = await sb.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'GODGY dashboard',
+      });
+      if (error) throw error;
+      const qr = data.totp.qr_code || '';
+      const secret = data.totp.secret || '';
+      const box = el('div', 'card');
+      box.appendChild(
+        el('p', 'muted', 'افتح تطبيق المصادقة وامسح الكود ده، وبعدين اكتب الـ٦ أرقام تحت.')
+      );
+      if (qr) {
+        const img = document.createElement('img');
+        img.src = qr;
+        img.alt = 'QR لتسجيل تطبيق المصادقة';
+        img.style.width = '200px';
+        img.style.height = '200px';
+        img.style.background = '#fff';
+        img.style.padding = '8px';
+        img.style.borderRadius = '12px';
+        box.appendChild(img);
+      }
+      if (secret) {
+        const line = el('p', 'muted', 'أو اكتب المفتاح يدويًا: ');
+        const codeEl = document.createElement('code');
+        codeEl.textContent = secret;
+        line.appendChild(codeEl);
+        box.appendChild(line);
+      }
+      box.appendChild(el('label', null, 'كود التحقق'));
+      const input = document.createElement('input');
+      input.inputMode = 'numeric';
+      input.maxLength = 6;
+      input.placeholder = '123456';
+      box.appendChild(input);
+      const errLine = el('p', 'err', '');
+      box.appendChild(
+        btn('تأكيد الكود', 'primary', async () => {
+          const v = (input.value || '').trim();
+          if (!/^[0-9]{6}$/.test(v)) {
+            errLine.textContent = 'الكود ٦ أرقام.';
+            return;
+          }
+          const ch = await sb.auth.mfa.challenge({ factorId: data.id });
+          if (ch.error) throw ch.error;
+          const ver = await sb.auth.mfa.verify({
+            factorId: data.id,
+            challengeId: ch.data.id,
+            code: v,
+          });
+          if (ver.error) throw ver.error;
+          toast('اتسجل تطبيق المصادقة.');
+          await go('security');
+        })
+      );
+      box.appendChild(errLine);
+      add.appendChild(box);
+    })
+  );
+  add.appendChild(
+    el('p', 'muted', 'احفظ المفتاح في مكان آمن (الـvault). لو ضاع ومفيش نسخة، بنلغي التسجيل ونعيده من هنا.')
+  );
+  view.appendChild(add);
 }
 
 boot();

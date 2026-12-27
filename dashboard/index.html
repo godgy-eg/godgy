@@ -87,6 +87,15 @@
     <button id="signin" class="primary">دخول</button>
     <button id="forgot" style="margin-top:10px;background:none;color:#EA580C;border:1px solid #E7E4DE">نسيت كلمة السر؟</button>
     <p id="loginErr" class="err"></p>
+    <!-- خطوة التحقق بخطوتين (تعديل ١٦): بتظهر بس لو الحساب عنده عامل مسجل.
+         حساب من غير عامل بيدخل بالباسورد عادي ومابيشوفش الشاشة دي. -->
+    <div id="mfaStep" class="hidden" style="margin-top:14px;border-top:1px solid #E7E4DE;padding-top:12px">
+      <p class="muted">الحساب عليه تحقق بخطوتين — اكتب الكود اللي في تطبيق المصادقة.</p>
+      <label>كود التحقق</label>
+      <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+      <button id="mfaGo" class="primary">تأكيد الكود</button>
+      <p id="mfaErr" class="err"></p>
+    </div>
   </div>
 </div>
 
@@ -112,6 +121,7 @@
       <button class="nav" data-view="governorates"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>المحافظات</button>
       <button class="nav" data-view="areas"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>المناطق</button>
       <button class="nav" data-view="password"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>كلمة السر</button>
+      <button class="nav" data-view="security"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>تأمين الحساب</button>
       <button class="nav" data-view="ratings"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>تقييمات الجيمات</button>
     </div>
   </div>
