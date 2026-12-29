@@ -1135,12 +1135,14 @@
       if (kindCategory(r) === 'feature') featureRows.push(r);
       else kindRows.push(r);
     });
-    var cm = await sb.from('service_commissions').select('kind,percent');
-    if (cm.error) throw cm.error;
-    var pct = {};
-    (cm.data || []).forEach(function (x) { pct[x.kind] = x.percent; });
-    var gs = await sb.from('commission_settings').select('percent').limit(1);
-    var globalPct = (gs.data && gs.data.length) ? gs.data[0].percent : null;
+    // 227: العمولة بقت نسبتين (زيارة / اشتراك). جدول service_commissions بقى
+    // أرشيف ومش بيتقرأ في أي حساب، فالشاشة بتقرا النسبتين من commission_settings.
+    var gs = await sb.from('commission_settings').select('percent,subscription_percent').limit(1);
+    if (gs.error) throw gs.error;
+    var rateRow = (gs.data && gs.data.length) ? gs.data[0] : {};
+    var globalPct = rateRow.percent == null ? null : Number(rateRow.percent);
+    var subPct = rateRow.subscription_percent == null ? globalPct : Number(rateRow.subscription_percent);
+    var pctFor = function (r) { return (r && r.mode === 'subscription') ? subPct : globalPct; };
     var openCount = kindRows.filter(function (r) { return r.enabled; }).length;
     // حجم التأثير: كام خدمة وكام جيم هيتأثروا لو النوع ده اتقفل
     var svcs = await sb.from('services').select('id,gym_id,name,kind,active');
@@ -1193,11 +1195,10 @@
     var list = el('div', 'list');
 
     kindRows.forEach(function (r) {
-      var own = (pct[r.kind] != null) ? pct[r.kind] : null;
       var fromService = SW_SCHEMA.source && r.source === 'service';
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
-        'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(own == null ? globalPct : own) +
-        (own == null ? ' (العامة)' : '') + '\n' + blast(r.kind) +
+        'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(pctFor(r)) +
+        (r.mode === 'subscription' ? ' (نسبة الاشتراك)' : ' (نسبة الزيارة)') + '\n' + blast(r.kind) +
         (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
       var acts = [];
 
@@ -1502,49 +1503,54 @@
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
     await resolveRole();
 
-    var swRowsForRates = await readSwitchRows();
-    var sw = { data: swRowsForRates.filter(function (r) { return kindCategory(r) === 'service'; }) };
-    var cm = await sb.from('service_commissions').select('kind,percent');
-    if (cm.error) throw cm.error;
-    var gs = await sb.from('commission_settings').select('percent').limit(1);
-    var globalPct = (gs.data && gs.data.length) ? Number(gs.data[0].percent)
-      : (settings && settings.percent != null ? Number(settings.percent) : null);
-    var own = {};
-    (cm.data || []).forEach(function (x) { own[x.kind] = Number(x.percent); });
-    var kinds = sw.data || [];
-    var ownCount = kinds.filter(function (r) { return own[r.kind] != null; }).length;
+    // 227 (قرار أمير ٢٩ ديسمبر ٢٠٢٦): العمولة بقت نسبتين بس، واحدة لخدمات
+    // الزيارة وواحدة لخدمات الاشتراك. أي نسبة كانت لكل نوع في
+    // service_commissions بقت أرشيف ومش بتتقرأ في أي حساب على السيرفر.
+    // التجميد وإعادة البيع ليهم كارتهم المستقل تحت (godgyMoneySettings).
+    var gs = await sb.from('commission_settings').select('percent,subscription_percent').limit(1);
+    if (gs.error) throw gs.error;
+    var row = (gs.data && gs.data.length) ? gs.data[0] : {};
+    var visitPct = row.percent == null
+      ? (settings && settings.percent != null ? Number(settings.percent) : null)
+      : Number(row.percent);
+    var subPct = row.subscription_percent == null ? visitPct : Number(row.subscription_percent);
+
+    var swRows = await readSwitchRows();
+    var kinds = swRows.filter(function (r) { return kindCategory(r) === 'service'; });
+
     var pctText = function (x) {
       if (x == null || !isFinite(Number(x))) return '—';
       var t = Number(x).toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
       return t + '%';
     };
+
     var frag = document.createDocumentFragment();
 
     var card = el('div', 'card');
-    card.appendChild(el('h2', null, 'نسب ' + kinds.length + ' نوع خدمة'));
-    card.appendChild(el('p', 'muted', 'دي النسبة اللي بتتحسب فعلاً على أي حجز أو اشتراك أو تجميد أو إعادة بيع من النوع ده. بتتخصم من محفظة صاحب الجيم، مش من المتدرب.'));
-    card.appendChild(el('p', 'muted', 'أي نوع جديد بيظهر هنا فوراً بالنسبة العامة، وتقدر تحدد له نسبة لوحده وقت ما تحب.'));
+    card.appendChild(el('h2', null, 'العمولة: نسبتين'));
+    card.appendChild(el('p', 'muted',
+      'نسبة واحدة لكل خدمات الزيارة، ونسبة واحدة لكل خدمات الاشتراك. ' +
+      'مفيش نسبة خاصة بنوع خدمة. النسبة بتتخصم من محفظة صاحب الجيم وقت تأكيد العملية، مش من المتدرب.'));
     if (IS_MAIN !== true) {
       card.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس. الأرقام تحت للعرض.'));
     }
+
+    var rates = [
+      { key: 'percent', title: 'خدمات الزيارة', value: visitPct,
+        hint: 'بتتحسب على سعر الخدمة وقت تأكيد الحضور.' },
+      { key: 'subscription_percent', title: 'خدمات الاشتراك', value: subPct,
+        hint: 'بتتحسب على سعر الاشتراك وقت تأكيده.' }
+    ];
+
     var list = el('div', 'list');
-    kinds.forEach(function (r) {
-      var hasOwn = own[r.kind] != null;
-      var effective = hasOwn ? own[r.kind] : globalPct;
-      // السبب الأول والنسبة بعده: السطر القديم كان بيقول «النسبة الحالية 2% —
-      // مالهاش نسبة لوحدها»، اللي بيبان كإنه بيناقض نفسه.
-      var sub = hasOwn
-        ? 'ليها نسبة لوحدها: ' + pctText(effective)
-        : 'مالهاش نسبة لوحدها، واخدة النسبة العامة ' + pctText(effective);
+    rates.forEach(function (r) {
       var acts = [];
       if (IS_MAIN === true) {
-        // زرار واحد في الصف. الضغط عليه بيفتح السالب والموجب والخانة والحفظ
-        // في الصف ده بس، وبعد الحفظ الصف بيرجع لنسبة مكتوبة من غير أي خانة.
         var editBtn = btn('تعديل', '', function () {
           var bar = editBtn.parentNode;
           if (!bar) return;
           bar.innerHTML = '';
-          var val = (effective == null || !isFinite(Number(effective))) ? 0 : Number(effective);
+          var val = (r.value == null || !isFinite(Number(r.value))) ? 0 : Number(r.value);
           var field = document.createElement('input');
           field.type = 'number';
           field.inputMode = 'decimal';
@@ -1553,10 +1559,7 @@
           field.step = '0.5';
           field.style.width = '88px';
           field.value = String(val);
-          field.oninput = function () {
-            var n = Number(field.value);
-            if (isFinite(n)) val = n;
-          };
+          field.oninput = function () { var n = Number(field.value); if (isFinite(n)) val = n; };
           var minus = btn('−', '', function () {
             val = Math.max(0, Math.round((val - 0.5) * 100) / 100);
             field.value = String(val);
@@ -1570,20 +1573,19 @@
             if (raw === '') { toast('اكتب النسبة الأول.', true); return; }
             var want = Number(raw);
             if (!isFinite(want)) { toast('النسبة لازم تكون رقم.', true); return; }
-            if (want < 0) { toast('النسبة ما ينفعش تكون أقل من صفر.', true); return; }
-            if (want > 100) { toast('النسبة لازم تكون بين 0 و 100.', true); return; }
+            if (want < 0 || want > 100) { toast('النسبة لازم تكون بين 0 و 100.', true); return; }
             want = Math.round(want * 100) / 100;
-            var res = await sb.from('service_commissions')
-              .upsert({ kind: r.kind, percent: want, updated_at: new Date().toISOString() }, { onConflict: 'kind' })
-              .select();
+            var payload = { id: true, updated_at: new Date().toISOString() };
+            payload[r.key] = want;
+            var res = await sb.from('commission_settings').upsert(payload).select();
             if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
             if (!res.data || !res.data.length) { toast('السيرفر رفض الحفظ — التعديل للأدمن العام بس.', true); return; }
-            var saved = Number(res.data[0].percent);
+            var saved = Number(res.data[0][r.key]);
             if (!isFinite(saved) || Math.abs(saved - want) > 0.001) {
               toast('السيرفر حفظ رقم مختلف: ' + pctText(saved), true);
               return;
             }
-            toast('اتحفظت ' + pctText(saved) + ' على ' + r.label + ' — دي النسبة اللي هتتحسب.');
+            toast('اتحفظت ' + pctText(saved) + ' على ' + r.title + ' — دي النسبة اللي هتتحسب.');
             go('commission');
           });
           var cancel = btn('إلغاء', '', function () { go('commission'); });
@@ -1595,39 +1597,29 @@
         });
         acts.push(editBtn);
       }
-      list.appendChild(item(r.label, sub, null, acts));
+      list.appendChild(item(r.title, 'النسبة الحالية ' + pctText(r.value) + ' • ' + r.hint, null, acts));
     });
-    if (!kinds.length) list.appendChild(el('p', 'muted', 'مفيش أنواع لسه.'));
     card.appendChild(list);
+    card.appendChild(el('p', 'muted',
+      'التجميد وإعادة البيع مش داخلين في النسبتين: ليهم أرقامهم في كارت «فلوس التجميد وإعادة البيع» تحت.'));
     frag.appendChild(card);
 
-    var fb = el('div', 'card');
-    fb.style.maxWidth = '560px';
-    fb.appendChild(el('h2', null, 'النسبة العامة (احتياطية)'));
-    fb.appendChild(el('p', 'muted', 'بتتحسب بس للنوع اللي مالوش نسبة لوحده. النسبة العامة دلوقتي ' + pctText(globalPct) + '.'));
-    fb.appendChild(el('p', 'muted', ownCount + ' نوع من ' + kinds.length + ' ليه نسبة لوحده — تغيير الرقم ده مش بيأثر عليهم.'));
-    if (IS_MAIN === true) {
-      var gin = document.createElement('input');
-      gin.type = 'number';
-      gin.min = '0';
-      gin.max = '100';
-      gin.step = '0.01';
-      gin.style.width = '110px';
-      gin.value = globalPct == null ? '' : String(globalPct);
-      fb.appendChild(gin);
-      fb.appendChild(btn('حفظ النسبة العامة', 'primary', async function () {
-        var val = Number(String(gin.value == null ? '' : gin.value).trim());
-        if (!isFinite(val) || val < 0 || val > 100) { toast('النسبة لازم تكون رقم بين 0 و 100.', true); return; }
-        var res = await sb.from('commission_settings').upsert({ id: true, percent: val, updated_at: new Date().toISOString() });
-        if (res.error) { toast('السيرفر رفض: ' + res.error.message, true); return; }
-        var rb = await sb.from('commission_settings').select('percent').limit(1);
-        var saved = (rb.data && rb.data.length) ? Number(rb.data[0].percent) : null;
-        if (saved == null || Math.abs(saved - val) > 0.001) { toast('السيرفر ما حفظش النسبة العامة.', true); return; }
-        toast('النسبة العامة بقت ' + pctText(saved) + ' — ' + ownCount + ' نوع ليه نسبة لوحده مش هيتأثر.');
-        go('commission');
-      }));
-    }
-    frag.appendChild(fb);
+    // الأنواع الحالية ونسبتها الفعلية: للعرض بس، مفيش تعديل لكل نوع.
+    var kc = el('div', 'card');
+    kc.appendChild(el('h2', null, 'نسبة كل نوع خدمة (' + kinds.length + ' نوع)'));
+    kc.appendChild(el('p', 'muted',
+      'دي النسبة اللي بتتحسب فعلاً على كل نوع دلوقتي، واخدة من النسبتين فوق حسب نوع الخدمة. ' +
+      'تغيير أي نسبة فوق بيغيّر كل الأنواع اللي من نفس النوع دفعة واحدة.'));
+    var kl = el('div', 'list');
+    kinds.forEach(function (r) {
+      var isSub = r.mode === 'subscription';
+      var rate = isSub ? subPct : visitPct;
+      kl.appendChild(item(r.label, (isSub ? 'اشتراك' : 'زيارة') + ' • النسبة ' + pctText(rate), null, []));
+    });
+    if (!kinds.length) kl.appendChild(el('p', 'muted', 'مفيش أنواع خدمات لسه.'));
+    kc.appendChild(kl);
+    frag.appendChild(kc);
+
     return frag;
   };
 
@@ -2185,90 +2177,161 @@
     return { rows: r.data || [], err: null, missing: false };
   }
 
-  /* ---------- الخدمات: الأدمن بيعملها، صاحب الجيم بيظبطها ----------
-     كل خدمة نوعها واحد من اتنين: حجز أو اشتراك. ده أول سؤال، وكل نوع ليه
-     فورم بتاعه. صاحب الجيم بيكمّل المواعيد والأسعار من التطبيق، والخدمة ما
-     بتوصلش للمتدرب قبل ما يكمّلها (published بيفضل false). */
+  /* ---------- الخدمات: شاشة واحدة — النوع + الاسم + أسماء الفترات + نشر ----------
+     قرار أمير (٢٩ ديسمبر ٢٠٢٦): الإدارة بتنزّل القالب جاهز، زيارة أو اشتراك.
+     أسماء الفترات بتتخزن في service_period_templates لكل نوع (mode) — مفيش
+     عمود ولا جدول جديد. تعديل الأسماء هنا بيأثر على كل خدمات النوع ده،
+     والشاشة بتقول ده صريح قبل النشر.
+     النشر بيعمل صف النوع في service_switches (وبياخد مفتاحه)، ومفيش صف خدمة
+     بيتعمل عند أي جيم — صاحب الجيم هو اللي بينزّل الخدمة ويظبط مواعيدها. */
   async function servicesView() {
     var v = document.getElementById('view');
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
     await resolveRole();
 
     v.appendChild(el('h2', null, 'الخدمات'));
-    v.appendChild(el('p', 'muted',
-      'من هنا بتضيف الخدمة اللي بتظهر لصاحب الجيم: اسمها ونوعها. ' +
-      'صاحب الجيم بيظبط بعدها المواعيد والأسعار والأيام، ' +
-      'والخدمة ما بتظهرش للمتدرب قبل ما يظبطها.'));
 
-    var gymRows = null;
-    try {
-      gymRows = await q('gyms', function (r) { return r.select('id,name').order('name').limit(500); });
-    } catch (e) {
-      var errCard = el('div', 'card');
-      errCard.appendChild(el('h2', null, 'مش قادرين نقرا الجيمات'));
-      errCard.appendChild(el('p', 'muted', String((e && e.message) || e)));
-      errCard.appendChild(btn('حاول تاني', '', function () { go('services'); }));
-      v.appendChild(errCard);
-      return;
-    }
-
-
-    if (!(gymRows || []).length) {
-      v.appendChild(el('p', 'muted', 'مفيش جيمات لسه — الخدمة بتتضاف لجيم معيّن.'));
-      return;
-    }
-
-    function formCard(mode) {
-      var isSub = mode === 'subscription';
-      var card = el('div', 'card');
-      card.appendChild(el('h2', null, isSub ? 'أضف خدمة اشتراك' : 'أضف خدمة حجز'));
-      card.appendChild(el('p', 'muted', isSub
-        ? 'خدمة بتتباع مدة: صاحب الجيم بيحدد سعرها، والمتدرب بيستلم كود اشتراك. مالهاش مواعيد تتحدد للحجز.'
-        : 'خدمة بتتحجز ميعاد: صاحب الجيم بيحدد الفترات والمواعيد والأسعار والأيام.'));
-
-      card.appendChild(el('label', null, 'الجيم'));
-      var gymSel = document.createElement('select');
-      (gymRows || []).forEach(function (g) {
-        var o = document.createElement('option');
-        o.value = g.id;
-        o.textContent = g.name || '(بدون اسم)';
-        gymSel.appendChild(o);
+    // القالب الحالي لكل نوع. غياب الصف = مش قادرين نقرا، وده مش «مفيش أسماء».
+    var tpl = { booking: null, subscription: null };
+    var tplError = '';
+    var tr = await sb.from('service_period_templates').select('mode,labels');
+    if (tr.error) {
+      tplError = String(tr.error.message || tr.error.code || 'خطأ');
+    } else {
+      (tr.data || []).forEach(function (r) {
+        if (r && (r.mode === 'booking' || r.mode === 'subscription')) {
+          tpl[r.mode] = Array.isArray(r.labels) ? r.labels.slice() : [];
+        }
       });
-      card.appendChild(gymSel);
+    }
 
-      card.appendChild(el('label', null, 'اسم الخدمة'));
-      var nameIn = document.createElement('input');
-      nameIn.type = 'text';
-      nameIn.placeholder = isSub ? 'مثال: اشتراك شهر' : 'مثال: وجع دماغ';
-      card.appendChild(nameIn);
+    var state = {
+      mode: 'booking',
+      labels: (tpl.booking || []).slice(),
+      days: 30
+    };
 
-      card.appendChild(el('p', 'muted',
-        'كل نوع خدمة ليه مفتاح في «مفاتيح الخدمات»، وأي خدمة بتتعمل بتاخد مفتاح نوعها.'));
+    var card = el('div', 'card');
+    card.appendChild(el('h2', null, 'أضف نوع خدمة'));
+    card.appendChild(el('p', 'muted',
+      'اختار النوع، شوف أسماء فتراته، عدّلها لو محتاج، اكتب اسم الخدمة، ودوس نشر. ' +
+      'النوع الجديد بيظهر لصاحب الجيم في «خدمة جديدة» وهو بيظبط المواعيد والأسعار.'));
+    card.appendChild(el('p', 'muted',
+      'تنبيه: أسماء الفترات هنا بتاعة النوع كله (زيارة أو اشتراك)، مش الخدمة دي بس — ' +
+      'أي تعديل فيها بيأثر على كل خدمات النوع ده. ولو قللت العدد، الفترات الزيادة اللي ' +
+      'صاحب الجيم كان ظبطها بتفضل محفوظة على خدماته ومش بتتمسح.'));
+    if (tplError) {
+      card.appendChild(el('p', 'err', 'مش قادرين نقرا أسماء الفترات الحالية: ' + tplError +
+        ' — الكتابة هتستبدل القايمة، فالأفضل تحدّث الصفحة الأول.'));
+    }
 
-      var daysIn = null;
-      if (isSub) {
-        card.appendChild(el('label', null, 'مدة الاشتراك بالأيام'));
-        daysIn = document.createElement('input');
-        daysIn.type = 'number';
-        daysIn.min = '1';
-        daysIn.value = '30';
-        daysIn.placeholder = '30';
-        card.appendChild(daysIn);
+    // اختيار النوع
+    var modeBar = el('div', 'row');
+    modeBar.style.gap = '8px';
+    modeBar.style.margin = '10px 0';
+    card.appendChild(modeBar);
+
+    var labelsBox = el('div', 'list');
+    var nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.placeholder = 'مثال: بادل';
+    var daysIn = document.createElement('input');
+    daysIn.type = 'number';
+    daysIn.min = '1';
+    daysIn.value = '30';
+
+    function redrawLabels() {
+      labelsBox.innerHTML = '';
+      state.labels.forEach(function (lab, i) {
+        var row = el('div', 'row');
+        row.style.gap = '6px';
+        row.style.alignItems = 'center';
+        var inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = lab;
+        inp.placeholder = 'اسم الفترة';
+        inp.oninput = function () { state.labels[i] = inp.value; };
+        row.appendChild(inp);
+        var del = btn('شيل', 'no', function () {
+          state.labels.splice(i, 1);
+          redrawLabels();
+        });
+        row.appendChild(del);
+        labelsBox.appendChild(row);
+      });
+      if (!state.labels.length) {
+        labelsBox.appendChild(el('p', 'muted', 'مفيش أسماء فترات — أضف واحدة على الأقل.'));
       }
+    }
 
-      var out = el('p', 'muted', '');
-      out.style.margin = '8px 0 0';
+    function redrawModes() {
+      modeBar.innerHTML = '';
+      [['booking', 'زيارة'], ['subscription', 'اشتراك']].forEach(function (m) {
+        var b = btn(m[1] + (state.mode === m[0] ? ' ✓' : ''), state.mode === m[0] ? 'primary' : '', function () {
+          if (state.mode === m[0]) return;
+          // بننقل الأسماء المحررة على النوع التاني بس لو المستخدم لسه ما لمسهاش
+          state.mode = m[0];
+          state.labels = (tpl[m[0]] || []).slice();
+          redrawModes();
+          redrawLabels();
+          redrawExtras();
+        });
+        modeBar.appendChild(b);
+      });
+    }
 
-      if (IS_MAIN !== true) {
-        card.appendChild(el('p', 'muted', 'الإضافة للأدمن العام بس.'));
-        return card;
+    var extras = el('div', '');
+    function redrawExtras() {
+      extras.innerHTML = '';
+      if (state.mode === 'subscription') {
+        extras.appendChild(el('label', null, 'مدة الاشتراك بالأيام'));
+        extras.appendChild(daysIn);
       }
+    }
 
-      card.appendChild(btn(isSub ? 'أنشئ خدمة الاشتراك' : 'أنشئ خدمة الحجز', 'primary', async function () {
-        var name = String(nameIn.value || '').trim();
+    card.appendChild(el('label', null, 'النوع'));
+    card.appendChild(modeBar);
+    card.appendChild(el('label', null, 'أسماء الفترات'));
+    card.appendChild(labelsBox);
+    card.appendChild(btn('أضف فترة', '', function () {
+      state.labels.push('');
+      redrawLabels();
+    }));
+    card.appendChild(el('label', null, 'اسم الخدمة'));
+    card.appendChild(nameIn);
+    card.appendChild(extras);
+
+    var out = el('p', 'muted', '');
+    out.style.margin = '8px 0 0';
+    card.appendChild(out);
+
+    if (IS_MAIN !== true) {
+      card.appendChild(el('p', 'muted', 'الإضافة للأدمن العام بس.'));
+    } else {
+      card.appendChild(btn('نشر', 'primary', async function () {
+        var name = cleanLabel(nameIn.value);
         if (!name) { toast('اكتب اسم الخدمة.', true); return; }
-        var args = { p_gym: gymSel.value, p_name: name, p_mode: mode };
-        if (isSub) {
+        var labels = state.labels.map(function (x) { return cleanLabel(x); }).filter(function (x) { return x !== ''; });
+        if (!labels.length) { toast('أضف اسم فترة واحد على الأقل.', true); return; }
+        var dup = null;
+        labels.forEach(function (l, i) { if (labels.indexOf(l) !== i) dup = l; });
+        if (dup) { toast('فيه اسم فترة مكرر: ' + dup, true); return; }
+
+        // ١) القالب بتاع النوع (لو الأسماء اتغيرت)
+        var before = (tpl[state.mode] || []).join('|');
+        var after = labels.join('|');
+        if (before !== after) {
+          var up = await sb.from('service_period_templates')
+            .upsert({ mode: state.mode, labels: labels, updated_at: new Date().toISOString() }, { onConflict: 'mode' })
+            .select();
+          if (up.error) { toast('السيرفر رفض حفظ أسماء الفترات: ' + up.error.message, true); return; }
+          if (!up.data || !up.data.length) { toast('أسماء الفترات ما اتحفظتش — راجع قبل ما تنشر.', true); return; }
+          tpl[state.mode] = labels.slice();
+        }
+
+        // ٢) النوع نفسه
+        var args = { p_name: name, p_mode: state.mode };
+        if (state.mode === 'subscription') {
           var d = parseInt(String(daysIn.value || ''), 10);
           if (!(d > 0)) { toast('حدد مدة الاشتراك بالأيام.', true); return; }
           args.p_days = d;
@@ -2276,64 +2339,62 @@
         var res = await sb.rpc('admin_create_service', args);
         if (res.error) { toast('السيرفر رفض الإنشاء: ' + res.error.message, true); return; }
         var row = res.data || {};
-        if (!row.service_id) {
-          toast('السيرفر ما رجّعش رقم الخدمة — الإنشاء مش مؤكد.', true);
+        if (!row.kind) {
+          toast('السيرفر ما رجّعش مفتاح النوع — الإنشاء مش مؤكد.', true);
           return;
         }
-        var back = await sb.from('services').select('id,name,mode,kind,published,periods_configured').eq('id', row.service_id);
+
+        // ٣) القراءة التانية: النوع ظاهر؟ وكم خدمة بقى ممكن تستخدمه؟
+        var back = await sb.from('service_switches')
+          .select('kind,label,mode,enabled,category').eq('kind', row.kind);
         if (back.error || !back.data || !back.data.length) {
-          toast('الخدمة اتعملت بس مش ظاهرة في القراءة التانية — راجعها قبل ما تعتمد.', true);
+          toast('النوع اتعمل بس مش ظاهر في القراءة التانية — راجعه قبل ما تعتمد.', true);
           return;
         }
-        var srow = back.data[0];
-        out.textContent = 'اتعملت: ' + srow.name + ' — ' + (srow.mode === 'subscription' ? 'اشتراك' : 'حجز') +
-          ' • ' + (srow.published ? 'ظاهرة' : 'مستنية صاحب الجيم يظبطها') + ' • ' + srow.id;
-        toast('اتعملت الخدمة: ' + srow.name);
+        var sw = back.data[0];
+        out.textContent = 'اتنشر: ' + sw.label + ' • ' + (sw.mode === 'subscription' ? 'اشتراك' : 'زيارة') +
+          ' • ' + (sw.enabled ? 'مفتوح لصاحب الجيم' : 'مقفول') +
+          ' • فترات: ' + labels.length + ' (' + labels.join('، ') + ')' +
+          ' • المفتاح: ' + sw.kind;
+        toast('اتنشر النوع: ' + sw.label);
         nameIn.value = '';
+        LAST_ADDED_KIND = sw.kind;
+        go('services');
       }));
-      card.appendChild(out);
-      return card;
     }
+    v.appendChild(card);
 
-    v.appendChild(formCard('booking'));
-    v.appendChild(formCard('subscription'));
+    redrawModes();
+    redrawLabels();
+    redrawExtras();
 
-    /* الخدمات اللي اتعملت: حالتها، وهل وصلت للمتدرب */
+    // قايمة الأنواع اللي اتعملت وحالتها
     var listCard = el('div', 'card');
-    var services = [];
+    var rows = [];
     try {
-      services = await q('services', function (r) {
-        return r.select('id,gym_id,name,mode,kind,published,periods_configured,active')
-          .order('name').limit(60);
+      rows = await q('service_switches', function (r) {
+        return r.select('kind,label,mode,enabled,category,source').order('label').limit(200);
       });
     } catch (e) {
-      services = null;
-    }
-    if (services === null) {
-      listCard.appendChild(el('h2', null, 'آخر الخدمات'));
-      listCard.appendChild(el('p', 'muted', 'مقدرناش نقرا الخدمات دلوقتي — جرّب تحديث الشاشة.'));
+      listCard.appendChild(el('h2', null, 'الأنواع'));
+      listCard.appendChild(el('p', 'muted', 'مقدرناش نقرا الأنواع دلوقتي — جرّب تحديث الشاشة.'));
       v.appendChild(listCard);
       return;
     }
-    var gymName = {};
-    (gymRows || []).forEach(function (g) { gymName[g.id] = g.name || '(بدون اسم)'; });
-    listCard.appendChild(el('h2', null, 'آخر الخدمات — ' + services.length));
-    if (!services.length) {
-      listCard.appendChild(el('p', 'muted', 'مفيش خدمات لسه.'));
-    }
+    var kinds = (rows || []).filter(function (r) { return kindCategory(r) === 'service'; });
+    listCard.appendChild(el('h2', null, 'الأنواع — ' + kinds.length));
     var list = el('div', 'list');
-    services.forEach(function (s) {
-      var state = s.published ? 'ظاهرة للمتدربين' : (s.periods_configured ? 'مظبوطة ومستنية النشر' : 'مستنية صاحب الجيم يظبطها');
-      list.appendChild(item(
-        (s.name || '(بدون اسم)') + ' — ' + (gymName[s.gym_id] || ''),
-        (s.mode === 'subscription' ? 'اشتراك' : 'حجز') + ' • ' + state,
-        { text: s.published ? 'ظاهرة' : 'مخفية', cls: s.published ? 'ok' : 'wait' },
-        []));
+    kinds.forEach(function (r) {
+      var isSub = r.mode === 'subscription';
+      list.appendChild(item(r.label,
+        (isSub ? 'اشتراك' : 'زيارة') + ' • ' + (r.source === 'service' ? 'اتعمل من هنا' : 'من قايمة المنصة'),
+        { text: r.enabled ? 'مفتوح' : 'مقفول', cls: r.enabled ? 'ok' : 'no' }, []));
     });
+    if (!kinds.length) list.appendChild(el('p', 'muted', 'مفيش أنواع لسه.'));
     listCard.appendChild(list);
     listCard.appendChild(el('p', 'muted',
-      'الخدمة ما بتظهرش للمتدرب غير لما صاحب الجيم يظبط فتراتها وأسعارها. ' +
-      'صاحب الجيم ما بيعملش خدمات بنفسه دلوقتي — لو عايز تفتحها له، ده مفتاح في السيرفر (owner_service_create) لسه مقفول.'));
+      'النوع ما بيوصلش للمتدرب غير لما صاحب الجيم ينزّل الخدمة ويظبط فتراتها وأسعارها. ' +
+      'المفاتيح اللي بتقفل نوع بتفضل في «مفاتيح الخدمات».'));
     v.appendChild(listCard);
   }
 
