@@ -3029,6 +3029,19 @@ async function adsView() {
     gyms = [];
   }
   const gymName = (id) => (gyms.find((g) => g.id === id) || {}).name || '';
+  // بيانات اللي قدّم الإعلان: الاسم والتليفون من profiles. من غيرها الإدارة
+  // بتوافق على عنوان وأرقام من غير ما تعرف مين صاحب الإعلان.
+  let adUsers = [];
+  try {
+    const adUserIds = [...new Set(ads.map((a) => a.user_id).filter(Boolean))];
+    if (adUserIds.length) adUsers = await q('profiles', (r) => r.in('id', adUserIds));
+  } catch (e) {
+    adUsers = [];
+  }
+  const adUser = (id) => adUsers.find((u) => u.id === id) || {};
+  // صورة الإعلان في بكت عام (ad-images) — المسار من عمود image_path.
+  const adImageUrl = (p) =>
+    p ? window.GODGY_SUPABASE.url + '/storage/v1/object/public/ad-images/' + p : '';
   view.appendChild(el('h2', null, 'الإعلانات والعروض'));
   view.appendChild(el('p', 'muted', 'المراجعة قبل النشر. المنشور بس هو اللي بيظهر في التطبيق.'));
   // رسوم النشر من الجدول اللي السيرفر بيحصّل منه فعلاً (publish_fees)، والمبلغ
@@ -3119,14 +3132,34 @@ async function adsView() {
         go('ads');
       })
     );
+    const who = adUser(a.user_id);
     const adCard = item(
       a.title,
-      `${a.is_owner ? 'صاحب جيم' : 'متدرب'} • ${money(a.price)} • ${a.days} يوم • ${a.phone || ''}` +
-        `\nالرسم المسجل للمدة دي: ${feeText(a, 'ad')}` +
-        (a.details ? `\n${a.details}` : ''),
+      `${a.is_owner ? 'صاحب جيم' : 'متدرب'} • السعر ${money(a.price)} • المدة ${a.days} يوم` +
+        ` • الرسم المسجل للمدة دي: ${feeText(a, 'ad')}`,
       { text: statusAr(a.status), cls: statusCls(a.status) },
       acts
     );
+    // صورة الإعلان: القرار على اللي هيتنشر، فلازم الصورة تبان هنا.
+    const imgUrl = adImageUrl(a.image_path);
+    if (imgUrl) {
+      const im = document.createElement('img');
+      im.src = imgUrl;
+      im.alt = a.title || '';
+      im.loading = 'lazy';
+      im.style.cssText =
+        'width:100%;max-width:320px;border-radius:12px;margin-top:10px;display:block';
+      adCard.appendChild(im);
+    }
+    // نص الإعلان كامل + مين قدّمه: الاسم والتليفون، عشان الموافقة تبقى على معلومة.
+    const facts = el('div', 's');
+    facts.style.whiteSpace = 'pre-line';
+    facts.textContent =
+      (a.details ? 'النص: ' + a.details + '\n' : '') +
+      'اللي قدّمه: ' + (who.full_name || '—') +
+      ' • تليفون: ' + (a.phone || who.phone || '—') +
+      '\nاتعمل: ' + stamp(a.created_at);
+    adCard.appendChild(facts);
     adCard.appendChild(adErr);
     adsList.appendChild(adCard);
   });
