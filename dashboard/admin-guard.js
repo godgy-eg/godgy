@@ -1633,9 +1633,9 @@
     var rows = [
       { key: 'freeze_app_percent', label: 'نسبة التطبيق في التجميد',
         hint: 'دي الوحيدة اللي بتخرج من محفظة الجيم.' },
-      { key: 'resale_buyer_markup_percent', label: 'الزيادة على المشتري في إعادة البيع',
+      { key: 'resale_buyer_markup_percent', label: 'رسوم شراء',
         hint: 'بتتضاف على سعر البيع، والمشتري بيدفعها كاش في الجيم.' },
-      { key: 'resale_seller_deduction_percent', label: 'الخصم من البائع في إعادة البيع',
+      { key: 'resale_seller_deduction_percent', label: 'رسوم بيع',
         hint: 'بتتخصم من سعر البيع، والبائع بياخد الباقي كاش.' },
       { key: 'resale_app_percent', label: 'نسبة التطبيق في إعادة البيع',
         hint: 'بتتحسب على سعر البيع نفسه، وبتتخصم من محفظة الجيم وقت التأكيد.' }
