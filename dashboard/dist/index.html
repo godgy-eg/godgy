@@ -5847,6 +5847,31 @@ async function auditView() {
     (bs || []).forEach(function (b) {
       if (b.id) AUDIT_NAMES[b.id] = 'حجز ' + (b.code || '');
     });
+    // الاشتراكات: رقمها الطويل بيتحول لكودها.
+    var subs = await q('subscriptions', function (r) {
+      return r.order('confirmed_at', { ascending: false }).limit(500);
+    });
+    (subs || []).forEach(function (x) {
+      if (x.id) AUDIT_NAMES[x.id] = 'اشتراك ' + (x.code || '');
+    });
+    // الفترات: بقت وقتها بدل الرقم.
+    var slots = await q('service_slots');
+    (slots || []).forEach(function (x) {
+      if (x.id) {
+        var from = String(x.from_time || '').slice(0, 5);
+        var to = String(x.to_time || '').slice(0, 5);
+        AUDIT_NAMES[x.id] = (from || to) ? ('فترة ' + from + ' — ' + to) : 'فترة';
+      }
+    });
+    // الإعلانات والعروض: بالعنوان اللي الأدمن يعرفه.
+    var ads = await q('ads', function (r) { return r.limit(500); });
+    (ads || []).forEach(function (x) {
+      if (x.id) AUDIT_NAMES[x.id] = 'إعلان ' + (x.title || '');
+    });
+    var offers = await q('offers', function (r) { return r.limit(500); });
+    (offers || []).forEach(function (x) {
+      if (x.id) AUDIT_NAMES[x.id] = 'عرض ' + (x.title || x.name || '');
+    });
     var us = await sb.rpc('admin_list_users');
     ((us && us.data) || []).forEach(function (u) {
       if (u.id) AUDIT_NAMES[u.id] = u.full_name || u.email || 'حساب';
