@@ -4753,14 +4753,33 @@ function auditMoney(field, txt) {
   if (!isFinite(n)) return txt;
   return isolate(String(n) + ' ج.م');
 }
+// حقل معرّف مش موجود في الخريطة: يا صف اتشال، يا حساب اتشال. بنقولها
+// بكلمة مفهومة بدل ما نسيب رقم طويل الأدمن ما يعرفوش. الحقول اللي هي
+// مفاتيح داخلية (id / create_request_id / slot_id) بتفضل زي ما هي.
+var AUDIT_GONE = {
+  gym_id: 'جيم محذوف',
+  owner_id: 'حساب محذوف',
+  trainee_id: 'حساب محذوف',
+  user_id: 'حساب محذوف',
+  created_by: 'حساب محذوف',
+  acted_by: 'حساب محذوف',
+};
+function auditFieldValue(field, v) {
+  var txt = valueAr(v);
+  var plain = String(txt).replace(/[\u2068\u2069]/g, '');
+  if (AUDIT_GONE[field] && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(plain) && !AUDIT_NAMES[plain]) {
+    return isolate(AUDIT_GONE[field]);
+  }
+  return txt;
+}
 function auditLines(action, oldData, newData) {
   var ch = auditChanges(action, oldData, newData);
   if (!ch.length) return ['مفيش أعمدة اتغيرت'];
   return ch.map(function (c) {
-    if (action === 'insert') return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.to));
-    if (action === 'delete') return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.from));
-    return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.from)) +
-      ' ← ' + auditMoney(c.field, valueAr(c.to));
+    if (action === 'insert') return fieldAr(c.field) + ': ' + auditMoney(c.field, auditFieldValue(c.field, c.to));
+    if (action === 'delete') return fieldAr(c.field) + ': ' + auditMoney(c.field, auditFieldValue(c.field, c.from));
+    return fieldAr(c.field) + ': ' + auditMoney(c.field, auditFieldValue(c.field, c.from)) +
+      ' ← ' + auditMoney(c.field, auditFieldValue(c.field, c.to));
   });
 }
 
