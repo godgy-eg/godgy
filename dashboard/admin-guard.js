@@ -485,6 +485,14 @@
         if (bad > 0) { toast('في ' + bad + ' خانة فيها مبلغ مش صحيح.', true); return; }
         var ch = changes();
         if (!ch.length) { toast('مفيش تغيير نحفظه.', true); return; }
+        // السعر بيأثر على كل الجيمات، فالتأكيد بيقول القديم والجديد قبل الحفظ.
+        var priceLines = ch.map(function (c) {
+          var before = st[keyOf(c.kind, c.days)] ? Number(st[keyOf(c.kind, c.days)].original) : null;
+          return kindAr(c.kind) + ' ' + daysAr(c.days) + ': ' +
+            (before == null ? '—' : before + ' ج.م') + ' ← ' + c.val + ' ج.م';
+        });
+        if (!window.confirm('هتغيّر أسعار النشر دي؟\n' + priceLines.join('\n') +
+            '\n\nالسعر بيسري على كل الجيمات — متأكد؟')) return;
         var done = 0;
         for (var i = 0; i < ch.length; i++) {
           var c = ch[i];
@@ -2071,7 +2079,7 @@
 
     card.appendChild(el('h3', null, 'المخالفات المسجلة (' + list.length + ')'));
     if (!list.length) {
-      card.appendChild(el('p', 'muted', 'مفيش مخالفات مسجلة.'));
+      card.appendChild(emptyCard('مفيش مخالفات مسجلة', 'المخالفات بتتسجل من تنبيهات الحضور أو يدوي من الإدارة.'));
     }
 
     list.forEach(function (v) {
@@ -2122,7 +2130,7 @@
     } else {
       var taps = tres.data || [];
       if (!taps.length) {
-        tapsCard.appendChild(el('p', 'muted', 'مفيش ضغطة اتصال متسجلة لسه.'));
+        tapsCard.appendChild(emptyCard('مفيش ضغطات اتصال', 'كل ضغطة على «اتصال بالجيم» في التطبيق بتتسجل هنا.'));
       } else {
         var tids = {};
         taps.forEach(function (t) { if (t.trainee_id) tids[t.trainee_id] = 1; });
@@ -2150,7 +2158,7 @@
       .filter(function (g) { return g.bookings_blocked || g.closed_by_violations; });
     card.appendChild(el('h3', null, 'جيمات موقوفة أو مقفولة (' + affected.length + ')'));
     if (!affected.length) {
-      card.appendChild(el('p', 'muted', 'مفيش جيم موقوف دلوقتي.'));
+      card.appendChild(emptyCard('مفيش جيم موقوف', 'الجيمات الموقوفة أو المقفولة بسبب المخالفات بتظهر هنا.'));
     }
     affected.forEach(function (g) {
       var row = el('div');

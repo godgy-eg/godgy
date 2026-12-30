@@ -1450,6 +1450,16 @@ const DANGER_CONFIRM = {
   'إرسال': 'هتبعت الرسالة دي للمستخدمين. متأكد؟',
 };
 
+// كارت الحالة الفاضية: نفس شكل كروت الشاشة (عنوان + سطر شرح) بدل سطر نص
+// عادي كان بيبان كأنه رسالة خطأ أو كأن الشاشة لسه بتحمّل.
+function emptyCard(title, body) {
+  const c = el('div', 'card');
+  c.style.maxWidth = '560px';
+  c.appendChild(el('h3', null, title));
+  if (body) c.appendChild(el('p', 'muted', body));
+  return c;
+}
+
 function btn(label, cls, onClick, opts) {
   const b = el('button', cls || '', label);
   b.onclick = async () => {
@@ -2476,7 +2486,7 @@ async function paymentsView() {
       receiptBox.appendChild(rm);
     }
   });
-  if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش طلبات دفع.'));
+  if (!rows.length) list.appendChild(emptyCard('مفيش طلبات دفع', 'طلبات الشحن ورسوم النشر بتظهر هنا أول ما صاحب جيم يبعت طلب.'));
   view.appendChild(list);
 }
 
@@ -2574,6 +2584,17 @@ function cairoTime(v) {
     return '—';
   }
 }
+// يوم الزيارة جاي من الخادم بصيغة 2026-12-29، وكان بيظهر لاتيني جانب
+// الميعاد اللي بأرقام عربية في نفس الكارت. بيوم واحد بنفس الشكل.
+function dayAr(v) {
+  if (!v) return '—';
+  const d = String(v).slice(0, 10);
+  try {
+    return new Date(d + 'T12:00:00').toLocaleDateString('ar-EG');
+  } catch (e) {
+    return d;
+  }
+}
 function cairoDate(v) {
   if (!v) return '—';
   try {
@@ -2625,7 +2646,27 @@ async function presenceAlertsView() {
 
     if (!fresh.length) wrap.appendChild(el('p', 'muted', 'مفيش تنبيه احتيال محتمل مستني دلوقتي.'));
 
+    // تنبيه واحد لكل حجز: الحجز الواحد بيبعت كذا قراءة موقع، وكان بيطلع
+    // تنبيهين وتلاتة لنفس الحجز بفرق دقيقتين. بنعرض أحدث قراءة بس،
+    // وبنقول عدد القراءات، والقرار بيتطبق على كل تنبيهات الحجز.
+    const byBooking = {};
     fresh.forEach((a) => {
+      const key = String(a.booking_id || a.id);
+      const cur = byBooking[key];
+      if (!cur) {
+        byBooking[key] = { main: a, ids: [a.id], reads: 1 };
+        return;
+      }
+      cur.ids.push(a.id);
+      cur.reads += 1;
+      const curAt = new Date(cur.main.reading_at || 0).getTime();
+      const thisAt = new Date(a.reading_at || 0).getTime();
+      if (thisAt > curAt) cur.main = a;
+    });
+    const groups = Object.keys(byBooking).map((k) => byBooking[k]);
+
+    groups.forEach((grp) => {
+      const a = grp.main;
       const card = el('div', 'card');
       card.style.maxWidth = '820px';
       card.appendChild(el('h3', null, 'احتيال محتمل — ' + (a.gym_name || 'جيم') + (a.gym_area ? ' • ' + a.gym_area : '')));
@@ -2650,18 +2691,30 @@ async function presenceAlertsView() {
       };
       // رقم المتدرب مابيتعرضش في أي قايمة (قانون أمير، ٢٦ ديسمبر ٢٠٢٦).
       fact('المتدرب', a.trainee_name || '—');
-      fact('يوم الزيارة', a.visit_date || '—');
+      fact('يوم الزيارة', dayAr(a.visit_date));
       fact('الميعاد', (a.slot_from ? cairoTime(a.slot_from) : '—') + ' — ' + (a.slot_to ? cairoTime(a.slot_to) : '—'));
       fact('قراية الموقع', cairoTime(a.reading_at) + ' يوم ' + cairoDate(a.reading_at));
       fact('المسافة من الجيم', a.distance_m == null ? '—' : Math.round(a.distance_m) + ' متر');
       fact('دقة القراية', a.accuracy_m == null ? '—' : Math.round(a.accuracy_m) + ' متر');
+      // أكتر من قراءة لنفس الحجز: بنقولها عشان الأدمن يعرف إن ده مش تنبيه
+      // زيادة، ده نفس الحجز بيتابع مكانه.
+      if (grp.reads > 1) fact('قراءات الموقع', grp.reads + ' قراءة لنفس الحجز — المعروض أحدثها');
       fact('اتكتب التنبيه', cairoDate(a.detected_at));
       card.appendChild(facts);
 
       const row = el('div', 'row');
       row.appendChild(
         btn('تجاهل', '', async () => {
-          await act(a.id, 'ignored', null);
+          // تأكيد صريح: الإقفال بيخفي التنبيه من القايمة، ومفيش زرار يرجّعه.
+          if (!window.confirm(
+            'هتقفل تنبيه الاحتيال للحجز' + (a.booking_code ? ' ' + a.booking_code : '') +
+            ' (' + (a.trainee_name || 'متدرب') + ').\n' +
+            (grp.reads > 1 ? 'ومعاه ' + grp.reads + ' قراءة موقع لنفس الحجز.\n' : '') +
+            '\nمتأكد؟')) return;
+          // كل تنبيهات الحجز تتقفل مع بعض، وإلا التنبيه يفضل ظاهر بعد القرار.
+          for (let i = 0; i < grp.ids.length; i++) {
+            await act(grp.ids[i], 'ignored', i === 0 ? null : 'قراءة مكررة لنفس الحجز');
+          }
           toast('التنبيه اتقفل');
           await draw();
         })
@@ -2671,6 +2724,9 @@ async function presenceAlertsView() {
           const note = window.prompt('اكتب اللي حصل في التواصل (اختياري)', '');
           if (note === null) return;
           await act(a.id, 'contacted', note);
+          for (let i = 1; i < grp.ids.length; i++) {
+            await act(grp.ids[i], 'ignored', 'قراءة مكررة لنفس الحجز');
+          }
           toast('التواصل اتسجل');
           await draw();
         })
@@ -2680,6 +2736,11 @@ async function presenceAlertsView() {
           const note = window.prompt('سبب المخالفة اليدوية', '');
           if (note === null) return;
           await act(a.id, 'violation', note);
+          // مخالفة واحدة بس للحجز: الباقي بيتقفل كقراءة مكررة عشان مايتسجلش
+          // مخالفتين لنفس الواقعة.
+          for (let i = 1; i < grp.ids.length; i++) {
+            await act(grp.ids[i], 'ignored', 'قراءة مكررة لنفس الحجز');
+          }
           toast('المخالفة اتسجلت على الجيم');
           await draw();
         })
@@ -3721,8 +3782,34 @@ async function settingsView() {
   });
   card.appendChild(
     btn('حفظ الأرقام', 'primary', async () => {
+      // تحقق قبل الحفظ: الأرقام دي المتدرب بيحوّل عليها فلوس، ورقم ناقص أو
+      // زيادة معناه فلوس بتروح لمكان غلط. كل نوع وله شكله.
+      const digits = (v) => String(v || '').replace(/[^0-9]/g, '');
+      const mobile = /^01[0125][0-9]{8}$/;
+      const vNow = {};
+      fields.forEach(([k]) => (vNow[k] = String(inputs[k].value || '').trim()));
+      const bad = [];
+      if (vNow.vodafone_cash && !mobile.test(digits(vNow.vodafone_cash))) {
+        bad.push('فودافون كاش لازم 11 رقم ويبدأ بـ010 أو 011 أو 012 أو 015.');
+      }
+      if (vNow.instapay && !(mobile.test(digits(vNow.instapay)) || vNow.instapay.indexOf('@') !== -1)) {
+        bad.push('InstaPay لازم يكون رقم موبايل 11 رقم أو عنوان فيه @.');
+      }
+      if (vNow.bank_account) {
+        const b = digits(vNow.bank_account);
+        if (b.length < 10 || b.length > 24) bad.push('رقم الحساب البنكي لازم من 10 لـ24 رقم.');
+      }
+      if (bad.length) throw new Error(bad.join(' '));
+      // التأكيد بيعرض القديم والجديد: غلطة هنا بتكلّف فلوس.
+      const lines = [];
+      fields.forEach(([k, label]) => {
+        const before = s ? String(s[k] || '') : '';
+        if (before !== vNow[k]) lines.push(label + ': ' + (before || '—') + ' ← ' + (vNow[k] || '—'));
+      });
+      if (!lines.length) { toast('مفيش تغيير نحفظه.'); return; }
+      if (!window.confirm('هتحفظ أرقام التحويل دي؟\n' + lines.join('\n') + '\n\nالمتدرب بيحوّل عليها فلوس — متأكد؟')) return;
       const payload = { id: true, updated_at: new Date().toISOString() };
-      fields.forEach(([k]) => (payload[k] = inputs[k].value.trim()));
+      fields.forEach(([k]) => (payload[k] = vNow[k]));
       const { error } = await sb.from('payment_settings').upsert(payload);
       if (error) throw error;
       toast('اتحفظت.');
@@ -5582,6 +5669,9 @@ async function gymsView(opts) {
    • audit_log — الصفوف القديمة اللي log_admin_action كتبها كنص صف واحد.
      مفيش فيها «قبل»، فبتتعرض كقراءة للصف بعد تنضيفه، من غير أقواس.
    الشاشة بتقرا الاتنين وبتعرضهم بنفس الشكل، وبتقول أي نوع كل صف. */
+// أسماء بدل الأرقام الطويلة في سجل العمليات: المعرّفات بتتحول لاسم الجيم
+// أو الخدمة أو الحساب اللي الأدمن يعرفه. بتتملي قبل الرسم.
+var AUDIT_NAMES = {};
 var FIELD_AR = {
   enabled: 'مفعّل', active: 'نشط', published: 'منشور', price: 'السعر',
   label: 'الاسم', kind: 'النوع', days: 'الأيام', category: 'الفئة',
@@ -5614,7 +5704,9 @@ function valueAr(v) {
   if (typeof v === 'object') {
     try { return isolate(JSON.stringify(v)); } catch (e) { return '—'; }
   }
-  return isolate(String(v));
+  var txt = String(v);
+  if (AUDIT_NAMES[txt]) return isolate(AUDIT_NAMES[txt]);
+  return isolate(txt);
 }
 
 /// الفرق بين صفين: كل عمود اتغير بس. الإضافة كلها «جديد»، والحذف كله «قديم».
@@ -5671,13 +5763,28 @@ var AUDIT_ACT = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' }
 
 /// سطور القراءة لصف واحد، جاهزة للعرض. دالة خالصة عشان تتشاف لوحدها.
 /// كل سطر: تسمية عربية + قيمة. اسم العمود ما بيظهرش مكان قيمة أبدًا.
+// حقول الفلوس بتتعرض بالجنيه زي باقي اللوحة؛ الحقول التانية زي ما هي.
+var AUDIT_MONEY_FIELDS = {
+  amount: 1, price: 1, share: 1, gym_share: 1, app_share: 1, balance: 1,
+  total: 1, fee: 1, cost: 1, paid_amount: 1, wallet_balance: 1,
+};
+function auditMoney(field, txt) {
+  if (!AUDIT_MONEY_FIELDS[field]) return txt;
+  var plain = String(txt).replace(/[\u2068\u2069]/g, '');
+  if (plain === '—' || plain === '') return txt;
+  if (plain.indexOf('ج.م') !== -1) return txt;
+  var n = Number(plain);
+  if (!isFinite(n)) return txt;
+  return isolate(String(n) + ' ج.م');
+}
 function auditLines(action, oldData, newData) {
   var ch = auditChanges(action, oldData, newData);
   if (!ch.length) return ['مفيش أعمدة اتغيرت'];
   return ch.map(function (c) {
-    if (action === 'insert') return fieldAr(c.field) + ': ' + valueAr(c.to);
-    if (action === 'delete') return fieldAr(c.field) + ': ' + valueAr(c.from);
-    return fieldAr(c.field) + ': ' + valueAr(c.from) + ' ← ' + valueAr(c.to);
+    if (action === 'insert') return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.to));
+    if (action === 'delete') return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.from));
+    return fieldAr(c.field) + ': ' + auditMoney(c.field, valueAr(c.from)) +
+      ' ← ' + auditMoney(c.field, valueAr(c.to));
   });
 }
 
@@ -5720,6 +5827,20 @@ async function auditView() {
       .select('*').order('created_at', { ascending: false }).limit(200);
     if (!r2.error) legacy = r2.data || [];
   } catch (e) {}
+
+  // الأسماء: الجيم والخدمة والحساب — قراءة واحدة لكل جدول قبل الرسم.
+  try {
+    var gs = await q('gyms');
+    (gs || []).forEach(function (g) { if (g.id && g.name) AUDIT_NAMES[g.id] = g.name; });
+    var ss = await q('services');
+    (ss || []).forEach(function (sv) { if (sv.id && sv.name) AUDIT_NAMES[sv.id] = sv.name; });
+    var us = await sb.rpc('admin_list_users');
+    ((us && us.data) || []).forEach(function (u) {
+      if (u.id) AUDIT_NAMES[u.id] = u.full_name || u.email || 'حساب';
+    });
+  } catch (e) {
+    // الأسماء معلومة مساعدة: لو فشلت، الأرقام بتفضل زي ما هي.
+  }
 
   var all = [];
   fresh.forEach(function (r) {
@@ -7338,6 +7459,14 @@ async function areasView() {
         if (bad > 0) { toast('في ' + bad + ' خانة فيها مبلغ مش صحيح.', true); return; }
         var ch = changes();
         if (!ch.length) { toast('مفيش تغيير نحفظه.', true); return; }
+        // السعر بيأثر على كل الجيمات، فالتأكيد بيقول القديم والجديد قبل الحفظ.
+        var priceLines = ch.map(function (c) {
+          var before = st[keyOf(c.kind, c.days)] ? Number(st[keyOf(c.kind, c.days)].original) : null;
+          return kindAr(c.kind) + ' ' + daysAr(c.days) + ': ' +
+            (before == null ? '—' : before + ' ج.م') + ' ← ' + c.val + ' ج.م';
+        });
+        if (!window.confirm('هتغيّر أسعار النشر دي؟\n' + priceLines.join('\n') +
+            '\n\nالسعر بيسري على كل الجيمات — متأكد؟')) return;
         var done = 0;
         for (var i = 0; i < ch.length; i++) {
           var c = ch[i];
@@ -8924,7 +9053,7 @@ async function areasView() {
 
     card.appendChild(el('h3', null, 'المخالفات المسجلة (' + list.length + ')'));
     if (!list.length) {
-      card.appendChild(el('p', 'muted', 'مفيش مخالفات مسجلة.'));
+      card.appendChild(emptyCard('مفيش مخالفات مسجلة', 'المخالفات بتتسجل من تنبيهات الحضور أو يدوي من الإدارة.'));
     }
 
     list.forEach(function (v) {
@@ -8975,7 +9104,7 @@ async function areasView() {
     } else {
       var taps = tres.data || [];
       if (!taps.length) {
-        tapsCard.appendChild(el('p', 'muted', 'مفيش ضغطة اتصال متسجلة لسه.'));
+        tapsCard.appendChild(emptyCard('مفيش ضغطات اتصال', 'كل ضغطة على «اتصال بالجيم» في التطبيق بتتسجل هنا.'));
       } else {
         var tids = {};
         taps.forEach(function (t) { if (t.trainee_id) tids[t.trainee_id] = 1; });
@@ -9003,7 +9132,7 @@ async function areasView() {
       .filter(function (g) { return g.bookings_blocked || g.closed_by_violations; });
     card.appendChild(el('h3', null, 'جيمات موقوفة أو مقفولة (' + affected.length + ')'));
     if (!affected.length) {
-      card.appendChild(el('p', 'muted', 'مفيش جيم موقوف دلوقتي.'));
+      card.appendChild(emptyCard('مفيش جيم موقوف', 'الجيمات الموقوفة أو المقفولة بسبب المخالفات بتظهر هنا.'));
     }
     affected.forEach(function (g) {
       var row = el('div');
