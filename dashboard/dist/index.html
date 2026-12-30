@@ -5706,6 +5706,13 @@ function valueAr(v) {
   }
   var txt = String(v);
   if (AUDIT_NAMES[txt]) return isolate(AUDIT_NAMES[txt]);
+  // الرقم ممكن يكون جوه نص (زي مسار صورة فيه رقم الحساب) — بنستبدل أي
+  // معرّف نعرفه باسمه بدل ما نسيب الرقم الطويل.
+  if (txt.indexOf('-') !== -1) {
+    txt = txt.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      function (m) { return AUDIT_NAMES[m] || m; });
+  }
   return isolate(txt);
 }
 
@@ -5834,6 +5841,12 @@ async function auditView() {
     (gs || []).forEach(function (g) { if (g.id && g.name) AUDIT_NAMES[g.id] = g.name; });
     var ss = await q('services');
     (ss || []).forEach(function (sv) { if (sv.id && sv.name) AUDIT_NAMES[sv.id] = sv.name; });
+    var bs = await q('bookings', function (r) {
+      return r.order('booked_at', { ascending: false }).limit(500);
+    });
+    (bs || []).forEach(function (b) {
+      if (b.id) AUDIT_NAMES[b.id] = 'حجز ' + (b.code || '');
+    });
     var us = await sb.rpc('admin_list_users');
     ((us && us.data) || []).forEach(function (u) {
       if (u.id) AUDIT_NAMES[u.id] = u.full_name || u.email || 'حساب';
@@ -5875,10 +5888,10 @@ async function auditView() {
     var rid = String(r.record_id || '').trim();
     if (entry.kind === 'diff') {
       if (!auditRowIdIsShown(rid, act, r.old_data, r.new_data)) {
-        bits.push('الصف: ' + isolate(rid));
+        bits.push('الصف: ' + isolate(AUDIT_NAMES[rid] || rid));
       }
     } else if (rid && rid !== '-' && rid !== 'null') {
-      bits.push('الصف: ' + isolate(rid));
+      bits.push('الصف: ' + isolate(AUDIT_NAMES[rid] || rid));
     }
     var actor = String(r.user_id || r.actor || '').trim();
     bits.push('الحساب: ' + (actor ? actor.slice(0, 8) + '…' : '—'));
