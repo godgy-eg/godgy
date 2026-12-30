@@ -419,12 +419,14 @@ const DANGER_CONFIRM = {
   'إرسال': 'هتبعت الرسالة دي للمستخدمين. متأكد؟',
 };
 
-function btn(label, cls, onClick) {
+function btn(label, cls, onClick, opts) {
   const b = el('button', cls || '', label);
   b.onclick = async () => {
     // السؤال قبل أي تنفيذ وقبل تعطيل الزرار: لو المستخدم قال لأ، الزرار
     // بيفضل زي ما هو ومفيش أي أثر.
-    if (DANGER_CONFIRM[label] && !window.confirm(DANGER_CONFIRM[label])) return;
+    // الزرار اللي عنده سؤاله الخاص (زي الإشعار العام اللي بيقول الجمهور
+    // والعدد) بيتبعت له skipConfirm عشان مايطلعش سؤالين ورا بعض.
+    if (!(opts && opts.skipConfirm) && DANGER_CONFIRM[label] && !window.confirm(DANGER_CONFIRM[label])) return;
     b.disabled = true;
     try {
       await onClick();

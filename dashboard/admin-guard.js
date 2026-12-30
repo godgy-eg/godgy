@@ -253,7 +253,7 @@
         var n = r.data && r.data.targets;
         toast('اتبعت لـ ' + n + ' حساب.');
         go('broadcast');
-      })
+      }, { skipConfirm: true }) // السؤال اللي فوق كفاية — مش عايزين سؤالين
     );
     v.appendChild(card);
 
