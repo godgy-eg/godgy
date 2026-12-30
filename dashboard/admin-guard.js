@@ -212,12 +212,42 @@
     wrap.appendChild(el('p', 'muted', 'أقصى ٥٠٠ حرف.'));
     card.appendChild(fAud);
     card.appendChild(fArea);
+
+    // عدّاد قبل الإرسال: بيقول للمستخدم هو رايح لمين قبل ما يدوس.
+    // الرقم ده تقدير من جدول profiles (الدور + المنطقة) — الرقم النهائي هو
+    // اللي السيرفر بيرجعه بعد الإرسال، وده اللي بيظهر في التوست.
+    var countLine = el('p', 'muted', '');
+    card.appendChild(countLine);
+    async function refreshCount() {
+      try {
+        var aud = fAud.input.value;
+        var area = fArea.input.value || '';
+        var q = sb.from('profiles').select('id', { count: 'exact', head: true });
+        if (aud === 'trainees') q = q.eq('role', 'trainee');
+        else if (aud === 'gym_owners') q = q.eq('role', 'owner');
+        if (area) q = q.eq('area', area);
+        var r = await q;
+        if (r.error) { countLine.textContent = ''; return; }
+        countLine.textContent =
+          'هيوصل لحوالي ' + (r.count || 0) + ' حساب' + (area ? ' في ' + area : ' في كل المناطق') + '.';
+      } catch (e) {
+        // العدّاد معلومة مساعدة: لو فشل، الإرسال بيكمّل عادي.
+        countLine.textContent = '';
+      }
+    }
+    fAud.input.addEventListener('change', refreshCount);
+    fArea.input.addEventListener('change', refreshCount);
+    refreshCount();
+
     card.appendChild(wrap);
     card.appendChild(
       btn('إرسال', 'primary', async function () {
         var msg = (ta.value || '').trim();
         if (!msg) { toast('اكتب نص الإشعار الأول.', true); return; }
         var area = fArea.input.value || null;
+        var audTxt = fAud.input.value === 'trainees' ? 'المتدربين' : fAud.input.value === 'gym_owners' ? 'أصحاب الجيمات' : 'الكل';
+        // تأكيد صريح قبل البث: البث مش بيترجع، وبيوصل لكل الناس في الجمهور.
+        if (!window.confirm('هتبعت الإشعار ده لـ«' + audTxt + '»' + (area ? ' في ' + area : ' في كل المناطق') + '.\n' + (countLine.textContent || '') + '\n\nمتأكد؟')) return;
         var r = await sb.rpc('send_broadcast', { p_audience: fAud.input.value, p_message: msg, p_area: area });
         if (r.error) throw r.error;
         var n = r.data && r.data.targets;

@@ -405,9 +405,26 @@ function item(title, sub, pill, actions) {
   return box;
 }
 
+// أي زرار اسمه فعل خطير بيسأل «متأكد؟» قبل ما ينفّذ. الحماية هنا في المصنع
+// نفسه عشان تبقى على كل الأزرار مرة واحدة، من غير ما يتغيّر شكل أي زرار.
+// (٣٠ ديسمبر ٢٠٢٦ — قرار أمير: مفيش فعل بيحذف أو يوافق أو يرفض من دوسة واحدة.)
+const DANGER_CONFIRM = {
+  'حذف': 'هتحذف العنصر ده نهائي — مفيش رجوع. متأكد؟',
+  'إزالة': 'هتشيل العنصر ده. متأكد؟',
+  'مسح': 'هتمسح البيانات دي. متأكد؟',
+  'رفض': 'هترفض الطلب ده. متأكد؟',
+  'موافقة': 'هتوافق على الطلب ده. متأكد؟',
+  'حظر': 'هتحظر الحساب ده. متأكد؟',
+  'تعطيل': 'هتعطّل الحساب ده. متأكد؟',
+  'إرسال': 'هتبعت الرسالة دي للمستخدمين. متأكد؟',
+};
+
 function btn(label, cls, onClick) {
   const b = el('button', cls || '', label);
   b.onclick = async () => {
+    // السؤال قبل أي تنفيذ وقبل تعطيل الزرار: لو المستخدم قال لأ، الزرار
+    // بيفضل زي ما هو ومفيش أي أثر.
+    if (DANGER_CONFIRM[label] && !window.confirm(DANGER_CONFIRM[label])) return;
     b.disabled = true;
     try {
       await onClick();
@@ -940,26 +957,12 @@ $('#signin').onclick = async () => {
       await boot();
       return;
     }
-    // الحساب مش موجود؟ نعمله في نفس الزرار
-    const { data, error: signErr } = await sb.auth.signUp({ email, password });
-    if (signErr) {
-      // نفس الفخ: لو السيرفر رفض يبعت رسالة التأكيد (429) لازم نقولها،
-      // مش نقول «راجع البريد وكلمة السر» ونخلي الواحد يستنى رسالة مش جاية.
-      var st = signErr.status || 0;
-      var code = signErr.code || '';
-      if (st === 429 || code === 'over_email_send_rate_limit') {
-        $('#loginErr').textContent = 'مقدرناش نعمل الحساب: السيرفر رفض يبعت رسالة التأكيد دلوقتي — تعدّينا حد الرسائل المسموح في الساعة. حاول تاني بعد ساعة.';
-      } else {
-        $('#loginErr').textContent = 'الدخول مش ناجح — راجع البريد وكلمة السر.';
-      }
-      return;
-    }
-    if (data && data.session) {
-      await boot();
-      return;
-    }
+    // الباسورد غلط أو الحساب مش موجود: بنقولها ونوجّه لـ«نسيت كلمة السر».
+    // الزرار ده للدخول بس — مكانش المفروض يعمل حساب، وكان بيعمل حساب جديد
+    // لأي باسورد غلط (٣٠ ديسمبر ٢٠٢٦). الحسابات بتتعمل من التطبيق أو من
+    // صفحة التسجيل، مش من زرار دخول لوحة الإدارة.
     $('#loginErr').textContent =
-      'عملنا حساب جديد وبعتنا رسالة تأكيد على ' + email + ' — افتحها واضغط التأكيد، وبعدين اضغط دخول تاني. بص في السبام كمان.';
+      'كلمة السر غلط أو الحساب مش موجود. جرّب تاني، أو اضغط «نسيت كلمة السر؟» تحت عشان توصلك رسالة إعادة التعيين.';
   } catch (e) {
     $('#loginErr').textContent = 'مش قادرين نوصل للسيرفر — جرب تاني.';
   } finally {
@@ -2460,11 +2463,11 @@ async function reportsView() {
           bonusRows.length +
           ' جيم اتقبل في الفترة، بإجمالي ' +
           money(bonusTotal) +
-          ' ج.م.\nمكافآت من الإدارة (منفردة): ' +
+          '.\nمكافآت من الإدارة (منفردة): ' +
           adminBonusRows.length +
           ' مكافأة بإجمالي ' +
           money(adminBonusTotal) +
-          ' ج.م.\nالاتنين فلوس خارجة من جيبك مش عمولة، ومفصولين عشان تفرّق تكلفة البرنامج عن الهدايا.'
+          '.\nالاتنين فلوس خارجة من جيبك مش عمولة، ومفصولين عشان تفرّق تكلفة البرنامج عن الهدايا.'
       )
     );
     body.appendChild(
@@ -2479,7 +2482,7 @@ async function reportsView() {
           pctR +
           '% وبتتخصم كاملة للتطبيق: ' +
           money(fzApp) +
-          ' ج.م.'
+          '.'
       )
     );
     body.appendChild(
@@ -2520,12 +2523,12 @@ async function reportsView() {
     body.appendChild(chart);
 
     // تفصيل حسب النوع.
+    // التجميع بالنص المعروض نفسه مش بكود النوع: النوع الواحد ممكن يجي
+    // بأكتر من كود (عمولة إعادة بيع مثلاً)، وكان بيطلع سطرين متكررين.
     const byKind = {};
-    const rows0Label = {};
     cs.forEach((c) => {
-      const k = c.kind || '—';
-      if (c.label && !rows0Label[k]) rows0Label[k] = String(c.label);
-      const e = (byKind[k] = byKind[k] || { n: 0, total: 0, app: 0 });
+      const shown = String(c.label || '') || kindAr(c.kind || '—');
+      const e = (byKind[shown] = byKind[shown] || { n: 0, total: 0, app: 0 });
       e.n += 1;
       e.total += Number(c.total || 0);
       e.app += Number(c.app_share || 0);
@@ -2541,7 +2544,7 @@ async function reportsView() {
       .sort((a, b) => b[1].app - a[1].app)
       .forEach(([k, v]) => {
         const tr = el('tr');
-        tr.appendChild(el('td', null, (rows0Label[k] || kindAr(k))));
+        tr.appendChild(el('td', null, k));
         tr.appendChild(el('td', null, String(v.n)));
         tr.appendChild(el('td', null, money(v.total)));
         tr.appendChild(el('td', null, money(v.app)));
@@ -2551,12 +2554,14 @@ async function reportsView() {
       Object.keys(byKind).length ? kindTable : el('p', 'muted', 'مفيش عمليات في الفترة دي.')
     );
 
-    const byGym = {};
+    // التجميع باسم الجيم المعروض: جيمين محذوفين كانوا بيطلعوا سطرين
+    // «جيم محذوف» — واحد بفلوس وواحد بصفر.
+    const byGymName = {};
     cs.forEach((c) => {
-      byGym[c.gym_id] = (byGym[c.gym_id] || 0) + Number(c.total || 0);
+      const nm = (gyms.find((g) => g.id === c.gym_id) || {}).name || 'جيم محذوف';
+      byGymName[nm] = (byGymName[nm] || 0) + Number(c.total || 0);
     });
-    const ranked = Object.entries(byGym)
-      .map(([id, v]) => [(gyms.find((g) => g.id === id) || {}).name || 'جيم محذوف', v])
+    const ranked = Object.entries(byGymName)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10);
     body.appendChild(el('h2', null, 'أكتر الجيمات نشاطًا'));
