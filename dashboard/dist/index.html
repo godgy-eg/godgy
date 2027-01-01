@@ -8218,9 +8218,12 @@ async function areasView() {
 
     kindRows.forEach(function (r) {
       var fromService = SW_SCHEMA.source && r.source === 'service';
+      // عزل اتجاهي (LRI…PDI) حوالين الاسم الإنجليزي: من غيره «10-day subscription»
+      // بتتقري «day subscription-10» جوه سطر عربي (٢ يناير ٢٠٢٧).
       var enName = cleanLabel(r.name_en || '');
+      var enShown = enName ? ('\u2066' + enName + '\u2069') : '';
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
-        'الاسم الإنجليزي: ' + (enName || 'ناقص — لازم يتكتب') + '\n' +
+        'الاسم الإنجليزي: ' + (enShown || 'ناقص — لازم يتكتب') + '\n' +
         'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(pctFor(r)) +
         (r.mode === 'subscription' ? ' (نسبة الاشتراك)' : ' (نسبة الزيارة)') + '\n' + blast(r.kind) +
         (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
