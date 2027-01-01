@@ -1190,12 +1190,106 @@
     return res.data || {};
   }
 
+  // أسماء الفترات على المنصة (نشاط/مزاج/حماس/أي وقت) — جدول period_labels.
+  // التطبيق بيقرا name_en من هنا، واللي مالوش إنجليزي بيظهر عربي (٢ يناير ٢٠٢٧).
+  async function readPeriodRows() {
+    var r = await sb.from('period_labels')
+      .select('id,label,name_en,position,active').order('position');
+    if (r.error) return { rows: [], error: r.error.message };
+    return { rows: r.data || [], error: '' };
+  }
+
+  // كارت تعديل أسماء الفترات: خانتين لكل فترة، والإنجليزي إجباري.
+  function periodNamesCard(rows, readError) {
+    var el = window.el, btn = window.btn, toast = window.toast;
+    var card = el('div', 'card');
+    card.appendChild(el('h2', null, 'أسماء الفترات — عربي وإنجليزي'));
+    card.appendChild(el('p', 'muted',
+      'الفترات محتوى منصة: كل فترة لازم يكون لها اسم عربي واسم إنجليزي. ' +
+      'الاسم الإنجليزي هو اللي بيظهر للمستخدم اللي موبايله على الإنجليزي — ' +
+      'ولو فاضي، الفترة بتظهر عربي.'));
+
+    if (readError) {
+      card.appendChild(el('p', 'err', 'مش قادرين نقرا أسماء الفترات: ' + readError));
+      return card;
+    }
+    if (IS_MAIN !== true) {
+      card.appendChild(el('p', 'muted', 'التعديل للأدمن العام بس.'));
+      return card;
+    }
+    if (!rows.length) {
+      card.appendChild(el('p', 'muted', 'مفيش فترات متسجلة على المنصة.'));
+      return card;
+    }
+
+    rows.forEach(function (p) {
+      var box = el('div', 'card');
+      box.appendChild(el('p', 'muted',
+        'ترتيب ' + (p.position == null ? '—' : p.position) +
+        (p.active === false ? ' • موقوفة' : '')));
+
+      box.appendChild(el('label', null, 'الاسم بالعربي'));
+      var arIn = document.createElement('input');
+      arIn.type = 'text';
+      arIn.value = p.label || '';
+      box.appendChild(arIn);
+
+      box.appendChild(el('label', null, 'الاسم بالإنجليزي (إجباري)'));
+      var enIn = document.createElement('input');
+      enIn.type = 'text';
+      enIn.dir = 'ltr';
+      enIn.placeholder = 'Example: Morning';
+      enIn.value = p.name_en || '';
+      box.appendChild(enIn);
+      if (!(p.name_en || '').trim()) {
+        box.appendChild(el('p', 'err', 'ناقص اسم إنجليزي — لازم يتكتب.'));
+      }
+
+      box.appendChild(btn('حفظ', 'primary', async function () {
+        var ar = (arIn.value || '').trim();
+        var en = (enIn.value || '').trim();
+        if (!ar) { toast('اكتب اسم الفترة بالعربي.', true); arIn.focus(); return; }
+        if (!en) {
+          toast('اكتب اسم الفترة بالإنجليزي كمان — الفترة محتوى منصة ولازم اسمين.', true);
+          enIn.focus();
+          return;
+        }
+        if (!/[A-Za-z]/.test(en)) {
+          toast('الاسم الإنجليزي لازم يكون بحروف إنجليزي.', true);
+          enIn.focus();
+          return;
+        }
+        var up = await sb.from('period_labels')
+          .update({ label: ar, name_en: en })
+          .eq('id', p.id).select();
+        if (up.error) { toast('السيرفر رفض الحفظ: ' + up.error.message, true); return; }
+        if (!up.data || !up.data.length) {
+          toast('الفترة ما اتحفظتش — التعديل للأدمن العام بس.', true);
+          return;
+        }
+        // قراءة تانية: اللي على السيرفر هو اللي إحنا بعتاه؟
+        var rb = await sb.from('period_labels')
+          .select('id,label,name_en').eq('id', p.id).maybeSingle();
+        if (rb.error || !rb.data || (rb.data.name_en || '') !== en) {
+          toast('الحفظ مش مؤكد — راجع القايمة قبل ما تعتمد.', true);
+          return;
+        }
+        toast('اتحفظت: ' + rb.data.label + ' / ' + rb.data.name_en);
+        go('switches');
+      }));
+
+      card.appendChild(box);
+    });
+    return card;
+  }
+
   async function switchesView() {
     var v = document.getElementById('view');
     var el = window.el, btn = window.btn, item = window.item, toast = window.toast;
     await resolveRole();
 
     var rows = await readSwitchRows();
+    var periodRead = await readPeriodRows();
     // صف العروض ليه كارت خاص تحت (قفل كل العروض بشرح المستويات)، فمش بيتكرر
     var offersRow = null;
     var kindRows = [];   // أنواع الخدمات بس
@@ -1250,7 +1344,10 @@
     v.appendChild(el('p', 'muted', 'المفتاح هنا بيقفل النوع على كل الجيمات. النسب بقت في شاشة العمولات — لكل نوع نسبته، والنسبة العامة احتياطية.'));
     v.appendChild(el('p', 'muted', kindRows.length + ' نوع خدمة — ' + openCount + ' مفتوح.'));
 
-    if (KIND_AUTHORING_LIVE) v.appendChild(addKindCard(rows));
+    if (KIND_AUTHORING_LIVE) {
+      v.appendChild(addKindCard(rows));
+      v.appendChild(periodNamesCard(periodRead.rows, periodRead.error));
+    }
 
     if (IS_MAIN !== true) {
       var note = el('div', 'card');
