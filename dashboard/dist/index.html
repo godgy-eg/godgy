@@ -1010,7 +1010,6 @@ if (typeof module !== 'undefined' && module.exports) {
   <nav class="tabs hidden" id="ownerTabs">
     <button class="nav" data-owner-view="owFreeze"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg>مستحق التحصيل</button>
     <button class="nav" data-owner-view="owResale"><svg class="ic" aria-hidden="true"><use href="#i-repeat"/></svg>كود إعادة البيع</button>
-    <button class="nav" data-owner-view="owTransfer"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>نقل اشتراك</button>
     <button class="nav" data-owner-view="owRates"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg>العمولة والفلوس</button>
   </nav>
   </div>
@@ -6146,15 +6145,15 @@ async function areasView() {
 })();
 
 </script>
-<!-- منطقة صاحب الجيم: مستحق التحصيل، كود إعادة البيع، نقل اشتراك، كارت العمولة -->
+<!-- منطقة صاحب الجيم: مستحق التحصيل، كود إعادة البيع، كارت العمولة -->
 <script>
 /* ============================================================================
    GODGY — منطقة صاحب الجيم جوه نفس اللوحة
    ----------------------------------------------------------------------------
    اللوحة كانت للأدمن بس. الشاشات دي لصاحب الجيم، والحكم فيها للسيرفر:
-   owner_freezes_to_collect / record_freeze_cash / confirm_resale_purchase /
-   transfer_subscription كلها بترفض أي حساب مش صاحب الجيم (42501 «الجيم ده مش
-   بتاعك»)، فمفيش نسخة للأدمن من الشاشات دي ومحاولة عملها كانت هتطلع رفض.
+   owner_freezes_to_collect / record_freeze_cash / confirm_resale_purchase
+   كلها بترفض أي حساب مش صاحب الجيم (42501 «الجيم ده مش بتاعك»)، فمفيش نسخة
+   للأدمن من الشاشات دي ومحاولة عملها كانت هتطلع رفض.
 
    قاعدتين ماشيين على كل شاشة هنا:
      ١. قراءة فشلت مش معناها «مفيش حاجة». الحالة بتتقري لوحدها: تحميل،
@@ -6312,9 +6311,6 @@ async function areasView() {
     },
     owResale: function () {
       return owResaleView();
-    },
-    owTransfer: function () {
-      return owTransferView();
     },
     owRates: function () {
       return owRatesView();
@@ -6653,180 +6649,6 @@ async function areasView() {
 
       input.value = '';
       goBtn.disabled = false;
-    }
-  }
-
-  /* ============================================================
-     ٣. نقل اشتراك بين عضوين في نفس الجيم
-     ============================================================ */
-  async function owTransferView() {
-    ownerHeader('نقل اشتراك');
-    view.appendChild(
-      el(
-        'p',
-        'muted',
-        'نقل ملكية اشتراك من عضو لعضو تاني في نفس الجيم. التنفيذ بدالة السيرفر ' +
-          'transfer_subscription، وبعد ما تنجح بنقرا سطر السجل اللي السيرفر كتبه.'
-      )
-    );
-
-    var host = el('div');
-    view.appendChild(host);
-
-    readPanel(host, {
-      load: async function () {
-        var members = await callRpc('owner_gym_members');
-        var subs = await q('subscriptions', function (r) {
-          return r
-            .select('id,trainee_id,buyer_name,service_name,status,days,price')
-            .eq('gym_id', GYM)
-            .limit(200);
-        });
-        return { members: members || [], subs: subs || [] };
-      },
-      isEmpty: function (d) {
-        return !d || !d.subs || d.subs.length === 0;
-      },
-      emptyText: 'السيرفر رد ومفيش اشتراكات على الجيم ده، فمفيش حاجة تتنقل.',
-      draw: function (d) {
-        return transferForm(d.members, d.subs);
-      },
-    });
-  }
-
-  function transferForm(members, subs) {
-    var nameOf = {};
-    var people = [];
-    (members || []).forEach(function (m) {
-      var id = m.trainee_id ? String(m.trainee_id) : '';
-      if (!id) return;
-      var nm = (m.full_name == null ? '' : String(m.full_name)).trim() || 'عضو';
-      if (!nameOf[id]) {
-        nameOf[id] = nm;
-        people.push([id, nm + (m.phone ? ' — ' + m.phone : '')]);
-      }
-    });
-
-    var subOpts = subs.map(function (s) {
-      var who = nameOf[s.trainee_id] || (s.buyer_name ? String(s.buyer_name) : 'عضو');
-      return [s.id, who + ' — ' + (s.service_name || 'اشتراك') + ' — ' + (s.status || '')];
-    });
-
-    var wrap = el('div');
-    var f1 = pick('الاشتراك اللي هيتنقل', subOpts, subOpts.length ? subOpts[0][0] : '');
-    var f2 = pick('العضو الجديد', people, people.length ? people[0][0] : '');
-    var reason = el('div');
-    var rlabel = el('label', null, 'سبب النقل (اختياري)');
-    var rinput = document.createElement('input');
-    rinput.type = 'text';
-    rinput.placeholder = 'مثال: نقل لصاحب الاشتراك الفعلي';
-    reason.appendChild(rlabel);
-    reason.appendChild(rinput);
-
-    wrap.appendChild(f1);
-    wrap.appendChild(f2);
-    wrap.appendChild(reason);
-
-    var out = el('div');
-    var row = el('div', 'row');
-    row.style.marginTop = '10px';
-    var goBtn = btn('انقل الاشتراك', 'primary', async function () {
-      var subId = f1.input.value;
-      var newId = f2.input.value;
-      if (!subId || !newId) {
-        out.innerHTML = '';
-        out.appendChild(el('p', 'err', 'اختار الاشتراك والعضو الجديد الأول.'));
-        return;
-      }
-      var ok = await uiConfirm(
-        'هينتقل الاشتراك من ' + labelOf(f1.input) + ' إلى ' + labelOf(f2.input) + '. متأكد؟'
-      );
-      if (!ok) return;
-      out.innerHTML = '';
-      out.appendChild(el('p', 'muted', 'بننقل مع السيرفر…'));
-      var res;
-      try {
-        res = await callRpc('transfer_subscription', {
-          p_subscription_id: subId,
-          p_new_trainee_id: newId,
-          p_reason: String(rinput.value || '').trim(),
-        });
-      } catch (e) {
-        out.innerHTML = '';
-        out.appendChild(el('p', 'err', 'السيرفر رفض النقل: ' + (e.message || e)));
-        out.appendChild(
-          btn('جرّب تاني', '', function () {
-            goBtn.click();
-          })
-        );
-        return;
-      }
-      out.innerHTML = '';
-      if (!res || res.ok !== true) {
-        out.appendChild(el('p', 'err', 'السيرفر رفض النقل: ' + (res && res.message ? res.message : 'من غير رسالة')));
-        out.appendChild(rawReply(res));
-        return;
-      }
-      out.appendChild(el('p', 'muted', 'السيرفر أكد النقل. التأكيد الفوري من ردّه:'));
-
-      // سطر النقل من رد السيرفر نفسه: من، إلى، السبب، اللي عملها، الأيام الفاضلة
-      var fromName = nameOf[res.from_trainee_id] || res.from_trainee_id || '—';
-      var toName = nameOf[res.to_trainee_id] || res.to_trainee_id || '—';
-      out.appendChild(
-        item(
-          'النقل: من ' + fromName + ' إلى ' + toName,
-          'السبب: ' + (res.reason || 'من غير سبب') +
-            '\nاللي عملها: ' + (res.actor === ME.id ? 'انت (صاحب الجيم)' : res.actor || '—') +
-            '\nالأيام الفاضلة بعد النقل: ' + (num(res.days_left) == null ? '—' : res.days_left),
-          { text: 'تم', cls: 'ok' },
-          []
-        )
-      );
-
-      out.appendChild(el('h2', null, 'سجل النقل المسجّل'));
-      var auditHost = el('div');
-      out.appendChild(auditHost);
-      readPanel(auditHost, {
-        load: function () {
-          return q('subscription_transfers', function (r) {
-            return r
-              .select('from_trainee_id,to_trainee_id,reason,actor,created_at')
-              .eq('subscription_id', subId)
-              .order('created_at', { ascending: false })
-              .limit(5);
-          });
-        },
-        emptyText:
-          'الجدول مارجّعش صفوف للحساب ده دلوقتي. النقل نفسه متأكد من رد السيرفر فوق؛ ' +
-          'ولو السطر مش ظاهر هنا يبقى صلاحية القراءة على الجدول محتاجة مراجعة.',
-        draw: function (rows) {
-          var list = el('div', 'list');
-          rows.forEach(function (t) {
-            list.appendChild(
-              item(
-                'من ' + (nameOf[t.from_trainee_id] || t.from_trainee_id || '—') +
-                  ' إلى ' + (nameOf[t.to_trainee_id] || t.to_trainee_id || '—'),
-                'الوقت: ' + stamp(t.created_at) +
-                  '\nاللي عملها: ' + (t.actor === ME.id ? 'انت (صاحب الجيم)' : t.actor || '—') +
-                  '\nالسبب: ' + (t.reason || 'من غير سبب'),
-                { text: 'مسجّل', cls: 'ok' },
-                []
-              )
-            );
-          });
-          return list;
-        },
-      });
-      out.appendChild(rawReply(res));
-    });
-    row.appendChild(goBtn);
-    wrap.appendChild(row);
-    wrap.appendChild(out);
-    return wrap;
-
-    function labelOf(sel) {
-      var o = sel.options[sel.selectedIndex];
-      return o ? o.textContent : '—';
     }
   }
 
