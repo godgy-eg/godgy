@@ -981,7 +981,7 @@
      فبنقرا الأعمدة القديمة وبصنّف الأنواع المميزة بقايمة معروفة. الشاشة تفضل
      شغالة في الحالتين، و«مش قادر أقرا» بتفضل مختلفة عن «مفيش صفوف». */
   var FEATURE_KINDS = ['freeze', 'resale', 'offers'];
-  var SW_SCHEMA = { category: false, days: false, checked: false, note: '' };
+  var SW_SCHEMA = { category: false, days: false, checked: false, nameEn: false, note: '' };
   var LAST_ADDED_KIND = '';
   // شاشة إضافة الأنواع وشاشة الفترات اتفعّلوا: جدول period_labels وعمودي
   // category و days بقوا على السيرفر (ترحيل 16). لو السيرفر رجّع خطأ، الشاشة
@@ -1000,10 +1000,18 @@
   async function readSwitchRows() {
     // source: المفتاح جاي من خدمة (اتولد معاها) ولا من قايمة المنصة.
     var withSource = await sb.from('service_switches')
-      .select('kind,label,enabled,category,days,source,service_id').order('kind');
+      .select('kind,label,name_en,enabled,category,days,source,service_id').order('kind');
     if (!withSource.error) {
-      SW_SCHEMA = { category: true, days: true, checked: true, source: true, note: '' };
+      SW_SCHEMA = { category: true, days: true, checked: true, source: true, nameEn: true, note: '' };
       return withSource.data || [];
+    }
+    // عمود الاسم الإنجليزي (٢ يناير ٢٠٢٧): لو السيرفر لسه مفيهوش، الشاشة
+    // بتشتغل من غيره وبتقول للنوع إنجليزي إجباري أول ما العمود يوصل.
+    var noEn = await sb.from('service_switches')
+      .select('kind,label,enabled,category,days,source,service_id').order('kind');
+    if (!noEn.error) {
+      SW_SCHEMA = { category: true, days: true, checked: true, source: true, nameEn: false, note: '' };
+      return noEn.data || [];
     }
     var full = await sb.from('service_switches')
       .select('kind,label,enabled,category,days').order('kind');
@@ -1068,6 +1076,18 @@
     nameIn.placeholder = 'مثال: بادل';
     card.appendChild(nameIn);
 
+    // الاسم الإنجليزي إجباري (٢ يناير ٢٠٢٧ — أمير): نوع الخدمة محتوى منصة،
+    // فلازم يبقى له اسم بالعربي والإنجليزي. اللي مش هيكتب إنجليزي مش هيعرف
+    // يحفظ، والرسالة بتقول له السبب.
+    card.appendChild(el('label', null, 'اسم النوع بالإنجليزي (إجباري)'));
+    var nameEnIn = document.createElement('input');
+    nameEnIn.type = 'text';
+    nameEnIn.dir = 'ltr';
+    nameEnIn.placeholder = 'Example: Padel';
+    card.appendChild(nameEnIn);
+    card.appendChild(el('p', 'muted',
+      'الاسم الإنجليزي بيظهر للمستخدم اللي موبايله على الإنجليزي. مطلوب — الحفظ مرفوض لو فاضي.'));
+
     card.appendChild(el('label', null, 'النوع'));
     var modeSel = document.createElement('select');
     [['visit', 'زيارة — الحجز بمرة'], ['sub', 'اشتراك — بفترة أيام']].forEach(function (o) {
@@ -1097,6 +1117,17 @@
     card.appendChild(btn('أضف النوع', 'primary', async function () {
       var label = cleanLabel(nameIn.value);
       if (!label) { toast('اكتب اسم النوع بالعربي الأول.', true); return; }
+      var labelEn = cleanLabel(nameEnIn.value);
+      if (!labelEn) {
+        toast('اكتب اسم النوع بالإنجليزي كمان — النوع لازم يبقى له اسم بالعربي والإنجليزي.', true);
+        nameEnIn.focus();
+        return;
+      }
+      if (!/[A-Za-z]/.test(labelEn)) {
+        toast('الاسم الإنجليزي لازم يكون بحروف إنجليزي.', true);
+        nameEnIn.focus();
+        return;
+      }
       var mode = modeSel.value === 'sub' ? 'sub' : 'visit';
       var days = null;
       if (mode === 'sub') {
@@ -1115,7 +1146,7 @@
       if (dup) { toast('فيه نوع بنفس الاسم بالفعل: ' + dup.label, true); return; }
 
       var key = nextKindKey(mode, rows);
-      var payload = { kind: key, label: label, enabled: true, category: 'service' };
+      var payload = { kind: key, label: label, name_en: labelEn, enabled: true, category: 'service' };
       if (days != null) payload.days = days;
       payload.updated_at = new Date().toISOString();
 
@@ -1127,14 +1158,16 @@
       }
       // قراءة تانية: الصف اللي على السيرفر هو اللي إحنا بعتاه؟
       var rb = await sb.from('service_switches')
-        .select('kind,label,enabled,category,days').eq('kind', key).maybeSingle();
+        .select('kind,label,name_en,enabled,category,days').eq('kind', key).maybeSingle();
       if (rb.error || !rb.data) {
         toast('الصف مش ظاهر في القراءة التانية — راجع القايمة قبل ما تعتمد.', true);
         return;
       }
       LAST_ADDED_KIND = key;
-      toast('السيرفر خزّن النوع: ' + rb.data.label + ' — المفتاح ' + rb.data.kind);
+      toast('السيرفر خزّن النوع: ' + rb.data.label + ' / ' + (rb.data.name_en || '') +
+        ' — المفتاح ' + rb.data.kind);
       nameIn.value = '';
+      nameEnIn.value = '';
       daysIn.value = '';
       go('switches');
     }));
@@ -1233,7 +1266,9 @@
 
     kindRows.forEach(function (r) {
       var fromService = SW_SCHEMA.source && r.source === 'service';
+      var enName = cleanLabel(r.name_en || '');
       var sub = (fromService ? 'مفتاح متولّد مع خدمة' : 'مفتاح من قايمة المنصة') + '\n' +
+        'الاسم الإنجليزي: ' + (enName || 'ناقص — لازم يتكتب') + '\n' +
         'مفتاح الدعم: ' + r.kind + ' • النسبة ' + pctText(pctFor(r)) +
         (r.mode === 'subscription' ? ' (نسبة الاشتراك)' : ' (نسبة الزيارة)') + '\n' + blast(r.kind) +
         (r.kind === LAST_ADDED_KIND ? '\nده النوع اللي لسه اتضاف — المفتاح ده هو اللي تقوله للدعم، وثابت مش بيتغير.' : '');
