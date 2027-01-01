@@ -1093,6 +1093,7 @@ async function go(name, opts) {
       requests: requestsView,
       settings: settingsView,
       gympoints: gymPointsView,
+      gymedits: gymEditRequestsView,
       presence: presenceAlertsView,
       violations: violationsView,
       audit: auditView,
@@ -1839,6 +1840,165 @@ async function gymPointsView() {
             (g.name || 'جيم') + ' • ' + (r.status === 'approved' ? 'اتوافق عليها' : 'مرفوضة') +
             ' • ' + Number(r.lat).toFixed(4) + ', ' + Number(r.lng).toFixed(4) +
             ' • ' + new Date(r.created_at).toLocaleDateString('ar-EG'))
+        );
+      });
+      wrap.appendChild(card);
+    }
+  }
+
+  await draw();
+}
+
+/* ---------- طلبات تعديل بيانات الجيم ---------- */
+// ميجريشن ١٨٠: صاحب الجيم بقى بيعدّل بياناته بطلب، والبيانات ما بتتغيّرش
+// لحد ما الإدارة توافق. القرار من هنا (admin_decide_gym_edit): الموافقة
+// بتطبّق الحقول اللي اتسجلت وقت الطلب، والرفض لازم يكون بسببه.
+const GYM_EDIT_FIELDS = {
+  name: 'اسم الجيم',
+  governorate: 'المحافظة',
+  area: 'المنطقة',
+  address: 'العنوان',
+  phone: 'رقم موبايل الجيم',
+  open_time: 'ميعاد الفتح',
+  close_time: 'ميعاد الغلق',
+};
+
+function gymEditValue(k, v) {
+  if (v == null || v === '') return '—';
+  return String(v);
+}
+
+async function gymEditRequestsView() {
+  view.appendChild(el('h2', null, 'طلبات تعديل الجيمات'));
+  view.appendChild(
+    el('p', 'muted',
+      'صاحب الجيم بيعدّل بياناته من التطبيق، والتعديل بيوصل هنا كطلب. ' +
+      'البيانات ما بتتغيّرش قبل الموافقة، والرفض لازم يكون بسببه عشان صاحب الجيم يعرف يظبط إيه.')
+  );
+
+  const wrap = el('div');
+  view.appendChild(wrap);
+
+  async function draw() {
+    wrap.innerHTML = '';
+    wrap.appendChild(el('p', 'muted', 'بيحمّل…'));
+
+    let reqs = [];
+    try {
+      reqs = await q('gym_edit_requests', (r) =>
+        r.select('id,gym_id,requested_by,status,changes,created_at,decided_at,decided_by,reject_reason')
+          .order('created_at', { ascending: false })
+          .limit(100));
+    } catch (e) {
+      wrap.innerHTML = '';
+      wrap.appendChild(el('p', 'err', 'قراءة الطلبات فشلت: ' + ((e && e.message) || e)));
+      return;
+    }
+    wrap.innerHTML = '';
+
+    const gymIds = [...new Set(reqs.map((r) => r.gym_id))];
+    const whoIds = [...new Set(reqs.map((r) => r.requested_by).filter(Boolean))];
+    const gyms = {};
+    if (gymIds.length) {
+      const rows = await q('gyms', (r) => r.select('id,name,area,governorate').in('id', gymIds));
+      rows.forEach((g) => (gyms[g.id] = g));
+    }
+    const who = {};
+    if (whoIds.length) {
+      const rows = await q('profiles', (r) => r.select('id,phone,full_name').in('id', whoIds));
+      rows.forEach((p) => (who[p.id] = p));
+    }
+
+    const pending = reqs.filter((r) => r.status === 'pending');
+    const done = reqs.filter((r) => r.status !== 'pending');
+
+    const stats = el('div', 'row');
+    stats.appendChild(el('p', 'muted', 'طلبات مستنية: ' + pending.length));
+    wrap.appendChild(stats);
+
+    if (!pending.length) {
+      wrap.appendChild(el('p', 'muted', 'مفيش طلب تعديل مستني دلوقتي.'));
+    }
+
+    pending.forEach((r) => {
+      const g = gyms[r.gym_id] || {};
+      const p = who[r.requested_by] || {};
+      const card = el('div', 'card');
+      card.style.maxWidth = '760px';
+      card.appendChild(el('h3', null, g.name || 'جيم'));
+      const place = [g.governorate, g.area].filter(Boolean).join(' • ');
+      if (place) card.appendChild(el('p', 'muted', place));
+      card.appendChild(
+        el('p', 'muted',
+          'الطلب من: ' + (p.full_name || p.phone || 'صاحب الجيم') +
+          (p.phone && p.full_name ? ' • ' + p.phone : '') +
+          ' • ' + new Date(r.created_at).toLocaleString('ar-EG'))
+      );
+
+      const changes = r.changes && typeof r.changes === 'object' ? r.changes : {};
+      const keys = Object.keys(changes);
+      if (!keys.length) card.appendChild(el('p', 'muted', 'الطلب من غير حقول.'));
+      keys.forEach((k) => {
+        const c = changes[k] || {};
+        const line = el('div');
+        line.appendChild(el('p', null, (GYM_EDIT_FIELDS[k] || k) + ':'));
+        line.appendChild(
+          el('p', null,
+            gymEditValue(k, c.old) + '  ←  ' + gymEditValue(k, c.new))
+        );
+        card.appendChild(line);
+      });
+
+      const row = el('div', 'row');
+      row.appendChild(
+        btn('موافق على التعديل', 'ok', async () => {
+          const { error } = await sb.rpc('admin_decide_gym_edit', {
+            p_request: r.id,
+            p_approve: true,
+            p_reason: null,
+          });
+          if (error) throw error;
+          toast('التعديل اتطبق على الجيم');
+          await draw();
+        })
+      );
+      row.appendChild(
+        btn('رفض التعديل', 'no', async () => {
+          const reason = (prompt('سبب الرفض (لازم — صاحب الجيم بيشوفه):') || '').trim();
+          if (!reason) {
+            toast('الرفض محتاج سبب');
+            return;
+          }
+          const { error } = await sb.rpc('admin_decide_gym_edit', {
+            p_request: r.id,
+            p_approve: false,
+            p_reason: reason,
+          });
+          if (error) throw error;
+          toast('الطلب اترفض والسبب اتبعت لصاحب الجيم');
+          await draw();
+        })
+      );
+      card.appendChild(row);
+      wrap.appendChild(card);
+    });
+
+    if (done.length) {
+      const card = el('div', 'card');
+      card.style.maxWidth = '760px';
+      card.appendChild(el('h3', null, 'طلبات اتقرر فيها (' + done.length + ')'));
+      done.slice(0, 20).forEach((r) => {
+        const g = gyms[r.gym_id] || {};
+        const p = who[r.requested_by] || {};
+        const st = r.status === 'approved'
+          ? 'اتوافق عليها'
+          : r.status === 'rejected' ? 'مرفوضة' : 'اتسحبت (طلب أحدث)';
+        card.appendChild(
+          el('p', 'muted',
+            (g.name || 'جيم') + ' • ' + st +
+            ' • ' + (p.full_name || p.phone || '') +
+            ' • ' + new Date(r.created_at).toLocaleDateString('ar-EG') +
+            (r.reject_reason ? ' • السبب: ' + r.reject_reason : ''))
         );
       });
       wrap.appendChild(card);
