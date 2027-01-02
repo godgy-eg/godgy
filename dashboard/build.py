@@ -17,6 +17,7 @@ config = (here / 'config.js').read_text(encoding='utf-8')
 lib = (here / 'shim.js').read_text(encoding='utf-8')
 app = (here / 'app.js').read_text(encoding='utf-8')
 recovery = (here / 'recovery.js').read_text(encoding='utf-8')
+reject_reason = (here / 'reject-reason.js').read_text(encoding='utf-8')
 # منطقة صاحب الجيم: ملف لوحده، بيتحط جوه الصفحة زي الباقي
 owner = (here / 'owner.js').read_text(encoding='utf-8')
 # حماية شاشة الفلوس: ملف صغير بيتحط جوه الصفحة زي الباقي
@@ -27,11 +28,12 @@ out = out.replace('<link rel="stylesheet" href="styles.css" />', '<style>\n' + c
 out = out.replace('<script src="shim.js"></script>', '<script>\n' + lib + '\n</script>')
 out = out.replace('<script src="config.js"></script>', '<script>\n' + config + '\n</script>')
 out = out.replace('<script src="recovery.js"></script>', '<script>\n' + recovery + '\n</script>')
+out = out.replace('<script src="reject-reason.js"></script>', '<script>\n' + reject_reason + '\n</script>')
 out = out.replace('<script src="app.js"></script>', '<script>\n' + app + '\n</script>')
 out = out.replace('<script src="owner.js"></script>', '<script>\n' + owner + '\n</script>')
 out = out.replace('<script src="admin-guard.js"></script>', '<script>\n' + guard + '\n</script>')
 
-for marker in ('styles.css', 'brand.css', 'shim.js', 'config.js', 'recovery.js', 'app.js', 'owner.js', 'admin-guard.js'):
+for marker in ('styles.css', 'brand.css', 'shim.js', 'config.js', 'recovery.js', 'reject-reason.js', 'app.js', 'owner.js', 'admin-guard.js'):
     if marker in out:
         sys.exit(f'لسه فيه مرجع خارجي: {marker}')
 

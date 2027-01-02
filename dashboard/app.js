@@ -1879,6 +1879,12 @@ async function gymEditRequestsView() {
   const wrap = el('div');
   view.appendChild(wrap);
 
+  // حالة الرفض: الطلب اللي خانته مفتوحة، اللي اتكتب فيها، ورسالة الخطأ
+  // اللي بتظهر جوه الكارت (مش alert) لو حاول يأكد من غير سبب.
+  let rejectOpenFor = null;
+  const rejectDraft = {};
+  const rejectError = {};
+
   async function draw() {
     wrap.innerHTML = '';
     wrap.appendChild(el('p', 'muted', 'بيحمّل…'));
@@ -1964,22 +1970,78 @@ async function gymEditRequestsView() {
       );
       row.appendChild(
         btn('رفض التعديل', 'no', async () => {
-          const reason = (prompt('سبب الرفض (لازم — صاحب الجيم بيشوفه):') || '').trim();
-          if (!reason) {
-            toast('الرفض محتاج سبب');
-            return;
-          }
-          const { error } = await sb.rpc('admin_decide_gym_edit', {
-            p_request: r.id,
-            p_approve: false,
-            p_reason: reason,
-          });
-          if (error) throw error;
-          toast('الطلب اترفض والسبب اتبعت لصاحب الجيم');
+          // بنفتح خانة السبب جوه الكارت بدل نافذة المتصفح: السبب بيتكتب
+          // وبيبان قبل التأكيد، ومحاولة التأكيد من غيره بتطلع تنبيه جوه الكارت.
+          rejectOpenFor = rejectOpenFor === r.id ? null : r.id;
+          delete rejectError[r.id];
           await draw();
         })
       );
       card.appendChild(row);
+
+      if (rejectOpenFor === r.id) {
+        const box = el('div');
+        box.style.cssText = 'margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
+
+        const reasonInput = document.createElement('input');
+        reasonInput.type = 'text';
+        reasonInput.id = 'rejectReason-' + r.id;
+        reasonInput.placeholder = 'سبب الرفض (لازم — صاحب الجيم بيشوفه)';
+        reasonInput.value = rejectDraft[r.id] || '';
+        reasonInput.setAttribute('aria-label', 'سبب رفض طلب التعديل');
+        reasonInput.oninput = () => {
+          rejectDraft[r.id] = reasonInput.value;
+          // أي كتابة بتشيل رسالة الخطأ: المستخدم بيصحح اللي اتقال عليه.
+          if (rejectError[r.id]) {
+            delete rejectError[r.id];
+            const e = box.querySelector('.err');
+            if (e) e.remove();
+          }
+        };
+        box.appendChild(reasonInput);
+
+        if (rejectError[r.id]) {
+          const msg = el('p', 'err', rejectError[r.id]);
+          msg.id = 'rejectErr-' + r.id;
+          box.appendChild(msg);
+        }
+
+        const btns = el('div', 'row');
+        btns.style.marginTop = '8px';
+        btns.appendChild(
+          btn('تأكيد الرفض', 'no', async () => {
+            const check = godgyGymRejectReason(rejectDraft[r.id] || '');
+            if (!check.ok) {
+              // مفيش نداء للسيرفر: السبب إجباري والرسالة جوه الكارت.
+              rejectError[r.id] = check.error;
+              await draw();
+              return;
+            }
+            const { error } = await sb.rpc('admin_decide_gym_edit', {
+              p_request: r.id,
+              p_approve: false,
+              p_reason: check.reason,
+            });
+            if (error) throw error;
+            delete rejectDraft[r.id];
+            delete rejectError[r.id];
+            rejectOpenFor = null;
+            toast('الطلب اترفض والسبب اتبعت لصاحب الجيم');
+            await draw();
+          })
+        );
+        btns.appendChild(
+          btn('إلغاء', '', async () => {
+            delete rejectDraft[r.id];
+            delete rejectError[r.id];
+            rejectOpenFor = null;
+            await draw();
+          })
+        );
+        box.appendChild(btns);
+        card.appendChild(box);
+      }
+
       wrap.appendChild(card);
     });
 
